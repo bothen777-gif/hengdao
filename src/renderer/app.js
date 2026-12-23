@@ -274,6 +274,7 @@ function drawAxis(sum, n, spans) {
   const X = (d) => E.colPos(cols, d) * dayW, f = (v) => +v.toFixed(2);
   const newMonth = (i) => i === 0 || E.parts(cols[i].d).m !== E.parts(cols[i - 1].d).m;
   let ax = '', bg = '', tint = '', lastNum = -99;
+  const rests = cols.flatMap((c, i) => (c.rest ? [(i + 0.5) * dayW] : [])); // 零头格的天数一定要写出来，旁边的日期让位
   const labels = []; // 月份字占的位置，“每格5天”避开它们
   cols.forEach((c, i) => {
     const d = E.parts(c.d), x = f(i * dayW), five = c.n > 1;
@@ -283,17 +284,20 @@ function drawAxis(sum, n, spans) {
       if (label) { ax += small ? `<text x="${f(x + len / 2)}" y="19" font-size="${len > 24 ? 11.5 : 11}" font-weight="600" text-anchor="middle" fill="#fff">${label}</text>` : `<text x="${f(x + 6)}" y="19" font-size="13" font-weight="600" fill="#fff">${label}</text>`; labels.push(small ? [x, x + len] : [x, x + 10 + label.length * 9.5]); }
       if (i) { ax += `<path d="M${x} 0V${HEAD}" stroke="#5FA8A1"/>`; bg += `<path d="M${x} 0V${H}" stroke="#B9C7CC"/>`; }
     } else if (dayW >= 9) bg += `<path d="M${x} 0V${H}" stroke="#E3EAED"/>`;
-    if (five) { tint += `<rect data-n="${c.n}" x="${x}" y="28" width="${f(dayW + 0.5)}" height="28" fill="${E.shade(c.n)}"/>`; bg = `<rect x="${x}" width="${f(dayW + 0.5)}" height="${H}" fill="#EEF6F5"/>` + bg; }
+    if (five) { tint += `<rect data-n="${c.rest ? 'rest' : c.n}" x="${x}" y="28" width="${f(dayW + 0.5)}" height="28" fill="${c.rest ? E.REST : E.shade(c.n)}"/>`; bg = `<rect x="${x}" width="${f(dayW + 0.5)}" height="${H}" fill="#EEF6F5"/>` + bg; }
     else if ((d.w === 0 || d.w === 6) && dayW >= 5) bg = `<rect x="${x}" width="${f(dayW)}" height="${H}" fill="#F3F7F8"/>` + bg;
     const mid = (i + 0.5) * dayW, daily = five || dayW >= 18 || dayW >= 14 || (d.d % 5 === 0 && d.d < 30);
-    if (dayW >= 4 && daily && mid - lastNum >= (dayW >= 14 ? 13 : 20)) { lastNum = mid; ax += `<text x="${f(mid)}" y="46" font-size="${dayW >= 18 ? 12 : 10.5}" text-anchor="middle" fill="${!five && (d.w === 0 || d.w === 6) ? '#B5DDD8' : '#fff'}">${d.d}</text>`; }
+    if (c.rest) { if (dayW >= 8) { lastNum = mid; ax += `<text x="${f(mid)}" y="46" font-size="${dayW >= 24 ? 11 : dayW >= 12 ? 10.5 : 9}" font-weight="600" text-anchor="middle" fill="#FFE2BF">${c.n}${dayW >= 24 ? '天' : ''}</text>`; } }
+    else if (dayW >= 4 && !rests.some((q) => Math.abs(q - mid) < 13) && daily && mid - lastNum >= (dayW >= 14 ? 13 : 20)) { lastNum = mid; ax += `<text x="${f(mid)}" y="46" font-size="${dayW >= 18 ? 12 : 10.5}" text-anchor="middle" fill="${!five && (d.w === 0 || d.w === 6) ? '#B5DDD8' : '#fff'}">${d.d}</text>`; }
   });
-  for (let i = 0; i < N; i++) if (cols[i].n > 1 && (i === 0 || cols[i - 1].n !== cols[i].n)) {
-    let j = i; while (j < N && cols[j].n === cols[i].n) j++;
+  for (let i = 0; i < N; i++) if (cols[i].n > 1 && !cols[i].rest && (i === 0 || cols[i - 1].n !== cols[i].n || cols[i - 1].rest)) {
+    let j = i; while (j < N && cols[j].n === cols[i].n && !cols[j].rest) j++;
     const put = (t, w) => { for (let x = i * dayW + 4; x + w <= j * dayW; x += 4) if (!labels.some(([a, z]) => x < z + 6 && x + w > a - 6)) { ax += `<text x="${f(x)}" y="19" font-size="11.5" fill="#FFD9B0">${t}</text>`; labels.push([x, x + w]); return true; } };
     put(`每格${cols[i].n}天`, cols[i].n > 9 ? 54 : 46) || put(`${cols[i].n}天`, cols[i].n > 9 ? 26 : 20);
   }
-  $('h-step').innerHTML = E.STEPS.filter((k) => cols.some((c) => c.n === k)).map((k, i, a) => `<i style="background:${E.shade(k)}"></i>${i || a.length > 3 ? '' : '每格'}${k}天`).join(' ');
+  const keys = E.STEPS.filter((k) => cols.some((c) => c.n === k && !c.rest)).map((k) => [E.shade(k), k + '天']);
+  if (rests.length) keys.push([E.REST, '零头']);
+  $('h-step').innerHTML = keys.map(([c, t], i) => `<i style="background:${c}"></i>${keys.length > 4 && keys[i + 1] && keys[i + 1][1] !== '零头' ? t.slice(0, -1) : (i || keys.length > 3 || t === '零头' ? '' : '每格') + t}`).join(' ');
   for (let i = 1; i <= n + 1; i++) bg += `<path d="M0 ${i * ROW - 0.5}H${f(W)}" stroke="#DCE4E7"/>`;
   const set = (el, h, html) => { el.setAttribute('width', f(W)); el.setAttribute('height', h); el.innerHTML = html; };
   return { X, f, show: (html) => { set($('axis'), HEAD, tint + ax); set($('chart'), H, bg + html); box.scrollLeft = left; box.scrollTop = top; keepLabels(); } };
