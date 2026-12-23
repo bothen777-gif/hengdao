@@ -270,7 +270,7 @@ function drawAxis(sum, n, spans) {
   if (fit) dayW = Math.max(2, Math.min(60, room / need));
   else if (auto) dayW = Math.max(12, Math.min(26, room / need)); // 打开时尽量让整张图在窗口里看全
   while (cols.length * dayW < room - 0.01) { const l = cols[cols.length - 1]; cols.push({ d: l.d + l.n, n: 1 }); }
-  const N = cols.length, W = N * dayW, H = Math.max((n + 1) * ROW, $('scroll').clientHeight - HEAD);
+  const N = cols.length, W = need * dayW <= room + 0.01 ? room : N * dayW, H = Math.max((n + 1) * ROW, $('scroll').clientHeight - HEAD);
   const X = (d) => E.colPos(cols, d) * dayW, f = (v) => +v.toFixed(2);
   const newMonth = (i) => i === 0 || E.parts(cols[i].d).m !== E.parts(cols[i - 1].d).m;
   let ax = '', bg = '', tint = '', lastNum = -99;
