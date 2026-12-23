@@ -268,12 +268,12 @@ function drawChart(sum) {
   const idx = new Map(P.tasks.map((t, i) => [t.id, i]));
   P.tasks.forEach((t, i) => {
     const r = sch.get(t.id); if (r.s == null || r.e == null) return;
-    const x = f(X(r.s)), w = f(r.d * dayW), y = i * ROW + 11;
-    bars += `<rect class="bar" data-id="${esc(t.id)}" x="${x}" y="${y}" width="${w}" height="22" rx="${Math.min(5, w / 3)}"><title>${esc(t.name)}\n${E.toISO(r.s)} ~ ${E.toISO(r.e)}，${r.d} 天</title></rect>`;
-    if (w >= 40) bars += `<text x="${f(x + w / 2)}" y="${y + 15.5}" font-size="12" font-weight="600" text-anchor="middle" fill="#06302C">${r.d}天</text>`;
+    const x = f(X(r.s)), w = f(r.d * dayW), y = i * ROW + 24;
+    bars += `<rect class="bar" data-id="${esc(t.id)}" x="${x}" y="${y}" width="${w}" height="8" rx="${Math.min(3, w / 3)}"><title>${esc(t.name)}\n${E.toISO(r.s)} ~ ${E.toISO(r.e)}，${r.d} 天</title></rect>`;
+    if (dayW >= 4) bars += `<text x="${f(x + w / 2)}" y="${y - 5}" font-size="12" font-weight="600" text-anchor="middle" fill="#12302E">${r.d}天</text>`;
     if (showLinks) for (const p of t.preds) {
       const q = sch.get(p.id), j = idx.get(p.id); if (!q || q.s == null || q.e == null) continue;
-      const down = i > j, y1 = j * ROW + 22, y2 = i * ROW + 22, mid = down ? i * ROW : (i + 1) * ROW; // 横穿时走行间线
+      const down = i > j, y1 = j * ROW + 28, y2 = i * ROW + 28, mid = down ? i * ROW : (i + 1) * ROW; // 横穿时走行间线
       const sx = p.type === 'SS' ? X(q.s) : X(q.e + 1), ex = p.type === 'FF' ? X(r.e + 1) : X(r.s), g = 7;
       let path;
       if (p.type === 'SS') path = `M${f(sx)} ${y1}H${f(Math.min(sx, ex) - g)}V${y2}H${f(ex - 5)}`;

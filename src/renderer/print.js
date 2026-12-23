@@ -71,7 +71,7 @@
             g += lines(a, c + 1.2 * k, z, c + 1.2 * k, '#EA580C', 0.25) + lines(a, c + 0.2 * k, a, c + 2.2 * k, '#EA580C', 0.25);
             if (width(lab) * fs < z - a - 0.5) g += text((a + z) / 2, c - 0.9 * k, lab, fs, C + ' fill="#B93F06"');
           }
-        } else if (r.s != null && r.e != null) g += `<rect x="${f(x0 + (r.s - s) * dw)}" y="${f(y + rowH * 0.24)}" width="${f((r.e - r.s + 1) * dw)}" height="${f(rowH * 0.52)}" rx="${f(Math.min(0.7 * k, dw / 3))}" fill="#14A394"/>`;
+        } else if (r.s != null && r.e != null) g += `<rect x="${f(x0 + (r.s - s) * dw)}" y="${f(y + rowH * 0.6)}" width="${f((r.e - r.s + 1) * dw)}" height="${f(1.6 * k)}" rx="${f(Math.min(0.5 * k, dw / 3))}" fill="#14A394"/>` + (dw >= 0.75 * k ? text(x0 + ((r.s + r.e + 1) / 2 - s) * dw, y + rowH * 0.35, r.d + '天', 2.7 * k, C + ' font-weight="600" fill="#12302E"') : '');
         g += lines(M, y + rowH, W - M, y + rowH);
       });
       let lx = M;
