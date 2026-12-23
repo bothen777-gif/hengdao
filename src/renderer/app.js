@@ -265,7 +265,7 @@ const GLASS = '<defs><linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><sto
 function drawAxis(sum, n, spans) {
   const has = sum.days != null, start = (has ? sum.s : sum.s ?? E.today()) - 1, cols = E.timeline(spans, start, has ? sum.e + 1 : start + 2), need = cols.length, room = roomW();
   if (fit) dayW = Math.max(2, Math.min(60, room / need));
-  else if (auto) dayW = Math.max(14, Math.min(26, room / need)); // 打开时尽量让整张图在窗口里看全
+  else if (auto) dayW = Math.max(12, Math.min(26, room / need)); // 打开时尽量让整张图在窗口里看全
   while (cols.length * dayW < room - 0.01) { const l = cols[cols.length - 1]; cols.push({ d: l.d + l.n, n: 1 }); }
   const N = cols.length, W = N * dayW, H = Math.max((n + 1) * ROW, $('scroll').clientHeight - HEAD);
   const X = (d) => E.colPos(cols, d) * dayW, f = (v) => +v.toFixed(2);
