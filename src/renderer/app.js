@@ -237,6 +237,8 @@ function rowMenu(t, anchor, at) {
 /* ---------- 右侧横道 ---------- */
 let sumCache;
 const roomW = () => Math.max(200, $('scroll').clientWidth - 520);
+// 横道的玻璃质感：上亮下深，顶上一道高光
+const GLASS = '<defs><linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6F97F2"/><stop offset=".45" stop-color="#2C56C2"/><stop offset=".55" stop-color="#1E40A0"/><stop offset="1" stop-color="#2B4FB3"/></linearGradient></defs>';
 function drawAxis(sum, n) {
   const has = sum.days != null, start = (has ? sum.s : sum.s ?? E.today()) - 1, need = (has ? sum.days : 1) + 2, room = roomW();
   if (fit) dayW = Math.max(2, Math.min(60, room / need));
@@ -269,7 +271,7 @@ function drawChart(sum) {
   P.tasks.forEach((t, i) => {
     const r = sch.get(t.id); if (r.s == null || r.e == null) return;
     const x = f(X(r.s)), w = f(r.d * dayW), y = i * ROW + 24;
-    bars += `<rect class="bar" data-id="${esc(t.id)}" x="${x}" y="${y}" width="${w}" height="8" rx="${Math.min(3, w / 3)}"><title>${esc(t.name)}\n${E.toISO(r.s)} ~ ${E.toISO(r.e)}，${r.d} 天</title></rect>`;
+    bars += `<rect class="bar" data-id="${esc(t.id)}" x="${x}" y="${y}" width="${w}" height="8" rx="${Math.min(3, w / 3)}"><title>${esc(t.name)}\n${E.toISO(r.s)} ~ ${E.toISO(r.e)}，${r.d} 天</title></rect><rect class="shine" x="${f(x + 1.5)}" y="${y + 1}" width="${f(Math.max(0, w - 3))}" height="2.2" rx="1.1"/>`;
     if (dayW >= 4) bars += `<text x="${f(x + w / 2)}" y="${y - 5}" font-size="12" font-weight="600" text-anchor="middle" fill="#12302E">${r.d}天</text>`;
     if (showLinks) for (const p of t.preds) {
       const q = sch.get(p.id), j = idx.get(p.id); if (!q || q.s == null || q.e == null) continue;
@@ -284,7 +286,7 @@ function drawChart(sum) {
       deps += `<path class="dep" d="${path}"/><path class="tip" d="M${f(ex)} ${y2}l${o} -4v8z"/>`;
     }
   });
-  show(bars + deps);
+  show(GLASS + bars + deps);
 }
 $('chart').onclick = (e) => { const id = e.target.dataset?.id; if (id) editTask(id); };
 function zoom(k) { fit = false; const s = $('scroll'), at = (s.scrollLeft + roomW() / 2) / dayW; dayW = Math.max(2, Math.min(60, dayW * k)); drawChart(sumCache); s.scrollLeft = at * dayW - roomW() / 2; }

@@ -45,7 +45,7 @@ input:focus{outline:2px solid var(--pri);outline-offset:-1px;border-color:transp
 .c input:hover{background:var(--soft)}.c input:focus{background:#fff}.c input[readonly]{color:var(--pri);cursor:default}.c input[readonly]:hover{background:none}
 .c button{display:none;position:absolute;right:2px;top:9px;width:24px;height:26px;border:0;border-radius:5px;padding:4px;background:#fff;color:var(--mut);cursor:pointer}.c button svg{width:16px;height:16px;display:block}
 .c:focus-within button{display:block}.c:focus-within input:not([readonly]){padding-right:22px}.c input[readonly]+button{display:none!important}
-#chart .bar{fill:var(--bar);stroke:none;cursor:pointer;transition:fill .15s}#chart .bar:hover{fill:var(--bar-h)}#chart text,#axis text{font-variant-numeric:tabular-nums;pointer-events:none}
+#chart .bar{fill:url(#glass);stroke:none;cursor:pointer}#chart .bar:hover{filter:brightness(1.15)}#chart .shine{fill:#fff;fill-opacity:.42;pointer-events:none}#chart text,#axis text{font-variant-numeric:tabular-nums;pointer-events:none}
 #chart .dep{fill:none;stroke:var(--acc);stroke-width:1.5;pointer-events:none}#chart .tip{fill:var(--acc);pointer-events:none}
 
 dialog{border:0;border-radius:14px;padding:0;margin:auto;color:inherit;box-shadow:0 18px 50px #12302E40;user-select:none}dialog::backdrop{background:#12302E73}

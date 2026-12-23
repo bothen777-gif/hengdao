@@ -98,7 +98,7 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params })
     ws.addConditionalFormatting({
       ref: `F${first}:${ws.getColumn(lastCol).letter}${last}`,
       rules: [{ type: 'expression', priority: 1, formulae: [`AND($C${first}<>"",$D${first}<>"",F$5>=$C${first},F$5<=$D${first})`],
-        style: { fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF14A394' }, bgColor: { argb: 'FF14A394' } } } }]
+        style: { fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2850B8' }, bgColor: { argb: 'FF2850B8' } } } }]
     });
   }
   ws.pageSetup = { paperSize: 8, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
