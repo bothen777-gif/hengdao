@@ -97,7 +97,7 @@ $('new').onclick = async () => {
   const name = await ask({ title: '新建项目', input: '', ok: '创建', kinds: true });
   if (!name) return;
   const kind = document.querySelector('#ask-k input:checked').value;
-  const p = { name, kind, tasks: [], ...(kind === 'flow' ? { flow: { start: E.today(), segs: 4, mode: 'single', procs: [] } } : {}) }, id = await tryDo(() => api.create(E.serialize(p)));
+  const p = { name, kind, tasks: [], ...(kind === 'flow' ? { flow: { start: E.today(), segs: 3, names: ['A楼', 'B楼', 'C楼'], mode: 'single', procs: [] } } : {}) }, id = await tryDo(() => api.create(E.serialize(p)));
   if (id) open(id, p);
 };
 $('import').onclick = () => tryDo(async () => {

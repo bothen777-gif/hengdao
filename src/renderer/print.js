@@ -4,6 +4,8 @@
   const E = window.Engine;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const width = (s) => [...s].reduce((n, c) => n + (c.charCodeAt(0) > 255 ? 1 : 0.56), 0);
+  // 横道窄时依次试：全名、去掉“楼/段”等尾字；都放不下就不写（max 单位：汉字宽）
+  window.segLabel = (n, max) => [n, n.replace(/[#号]?[楼段栋区]$/, '')].find((t) => t && width(t) <= max) || '';
   window.stepLabel = (r) => `K=${r.k}` + (r.gap ? (r.gap > 0 ? ' 间歇' : ' 搭接') + Math.abs(r.gap) : '');
   function clip(s, max) {
     if (width(s) <= max) return s;
@@ -11,7 +13,7 @@
     for (const c of s) { if (width(out + c) > max - 1) break; out += c; }
     return out + '…';
   }
-  window.buildPrintHTML = function ({ title, rows, s, e, paper, nameHead = '施工工序' }) {
+  window.buildPrintHTML = function ({ title, rows, s, e, paper, nameHead = '施工工序', legend = [] }) {
     const A3 = paper === 'A3';
     const W = A3 ? 420 : 297, H = A3 ? 297 : 210, M = 10, k = A3 ? 1 : 0.8;
     const cols = [11, 48, 23, 23, 12].map((x) => x * k);
@@ -60,8 +62,8 @@
         });
         if (r.bars) {
           for (const b of r.bars) {
-            const bx = x0 + (b.s - s) * dw, bw = (b.e - b.s + 1) * dw, sz = Math.min(3 * k, bw * 0.8);
-            g += `<rect x="${f(bx)}" y="${f(y + rowH * 0.2)}" width="${f(bw)}" height="${f(rowH * 0.6)}" fill="${b.seg % 2 ? '#14A394' : '#8AD6CD'}" stroke="#fff" stroke-width="0.2"/>` + (sz > 1.2 ? text(bx + bw / 2, c, b.seg, sz, C + ' font-weight="600" fill="#06302C"') : '');
+            const bx = x0 + (b.s - s) * dw, bw = (b.e - b.s + 1) * dw, sz = 3 * k, lab = segLabel(b.label, (bw - 0.6) / sz);
+            g += `<rect x="${f(bx)}" y="${f(y + rowH * 0.2)}" width="${f(bw)}" height="${f(rowH * 0.6)}" fill="${b.color}" stroke="#fff" stroke-width="0.2"/>` + (lab ? text(bx + bw / 2, c, lab, sz, C + ' font-weight="600" fill="#06302C"') : '');
           }
           if (r.from != null && r.s > r.from) {
             const a = x0 + (r.from - s) * dw, z = x0 + (r.s - s) * dw, lab = stepLabel(r), fs = 2.5 * k;
@@ -71,6 +73,13 @@
         } else if (r.s != null && r.e != null) g += `<rect x="${f(x0 + (r.s - s) * dw)}" y="${f(y + rowH * 0.24)}" width="${f((r.e - r.s + 1) * dw)}" height="${f(rowH * 0.52)}" rx="${f(Math.min(0.7 * k, dw / 3))}" fill="#14A394"/>`;
         g += lines(M, y + rowH, W - M, y + rowH);
       });
+      let lx = M;
+      for (const [n, col] of legend) {
+        const w = 5.5 * k + width(n) * 3 * k + 4 * k;
+        if (lx + w > W - M - 40 * k) break;
+        g += `<rect x="${f(lx)}" y="${f(H - M - 0.6 * k)}" width="${f(4 * k)}" height="${f(3 * k)}" fill="${col}"/>` + text(lx + 5.5 * k, H - M + k, n, 3 * k, 'fill="#1B2B30"');
+        lx += w;
+      }
       x = M; for (const w of [0, ...cols]) { x += w; g += lines(x, y1, x, yb); }
       g += lines(W - M, y1, W - M, yb) + text(W - M, H - M + 1, `第 ${p + 1} 页，共 ${pages} 页`, 2.8 * k, 'text-anchor="end" fill="#5B6B73"');
       html += `<svg viewBox="0 0 ${W} ${H}">${g}</svg>`;

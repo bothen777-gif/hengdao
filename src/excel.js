@@ -68,10 +68,10 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params })
     for (let c = 6; c < 6 + days; c++) ws.getCell(n, c).border = box;
   });
   rows.forEach((r, i) => (r.bars || []).forEach((b) => {
-    for (let d = b.s; d <= b.e; d++) ws.getCell(first + i, 6 + d - s).fill = fill(b.seg % 2 ? 'FF14A394' : 'FF8AD6CD');
+    for (let d = b.s; d <= b.e; d++) ws.getCell(first + i, 6 + d - s).fill = fill('FF' + b.color.slice(1));
     const c = ws.getCell(first + i, 6 + b.s - s);
     if (b.e > b.s) ws.mergeCells(first + i, 6 + b.s - s, first + i, 6 + b.e - s);
-    Object.assign(c, { value: b.seg, font: { name: FONT, size: 9, bold: true, color: { argb: 'FF06302C' } }, alignment: mid });
+    Object.assign(c, { value: b.label, font: { name: FONT, size: 9, bold: true, color: { argb: 'FF06302C' } }, alignment: { ...mid, shrinkToFit: true } });
   }));
   if (params) {
     const w2 = wb.addWorksheet('流水参数', { views: [{ showGridLines: false }] });

@@ -60,7 +60,22 @@
     return res;
   }
 
+  // 每个施工段（楼）一种颜色，都能配深色字；超过 8 个循环使用，横道上始终标名称
+  const COLORS = ['#2FB9A8', '#F6A561', '#82B4F2', '#EBCB4B', '#BBA3EC', '#F2929F', '#A0CE6E', '#C9B49C'];
+  const color = (j) => COLORS[j % COLORS.length];
+  // 接着前面的叫法起名：A楼、B楼 → C楼；1段、2段 → 3段；1#楼 → 2#楼
+  function nextName(names) {
+    const last = names[names.length - 1] || '', n = names.length;
+    let m = last.match(/^(.*?)([A-Ya-y])([^A-Za-z0-9]*)$/);
+    if (m) return m[1] + String.fromCharCode(m[2].charCodeAt(0) + 1) + m[3];
+    m = last.match(/^(.*?)(\d+)(\D*)$/);
+    return m ? m[1] + (+m[2] + 1) + m[3] : n + 1 + '段';
+  }
+
   function setSegs(flow, m) {
+    const names = (flow.names || []).slice(0, m);
+    while (names.length < m) names.push(nextName(names));
+    flow.names = names;
     for (const p of flow.procs) {
       const u = p.t.every((v) => v != null) && uniform(p.t);
       p.t = Array.from({ length: m }, (_, j) => (j < p.t.length ? p.t[j] : u ? p.t[0] : null));
@@ -71,9 +86,9 @@
   const int = (v, lo, hi, d) => (Number.isInteger(v) && v >= lo && v <= hi ? v : d);
   function normalize(f, parseDate, today) {
     const src = f && typeof f === 'object' ? f : {}, segs = int(src.segs, 1, MAX_SEG, 4);
-    return { start: parseDate(src.start) ?? today, segs, mode: src.mode === 'multi' ? 'multi' : 'single',
+    return { start: parseDate(src.start) ?? today, segs, names: Array.from({ length: segs }, (_, j) => String((Array.isArray(src.names) && src.names[j]) || j + 1 + '段').slice(0, 12)), mode: src.mode === 'multi' ? 'multi' : 'single',
       procs: (Array.isArray(src.procs) ? src.procs : []).slice(0, 300).map((p, i) => ({ id: 'p' + i + '_' + String((p && p.id) || '').slice(-8), name: String((p && p.name) || '').slice(0, 100),
         t: Array.from({ length: segs }, (_, j) => int(p && Array.isArray(p.t) ? p.t[j] : null, 0, 999, null)), gap: int(p && p.gap, -999, 999, 0) })) };
   }
-  return { MAX_SEG, compute, step, setSegs, normalize };
+  return { MAX_SEG, color, nextName, compute, step, setSegs, normalize };
 });

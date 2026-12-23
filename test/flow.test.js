@@ -23,6 +23,11 @@ test('随机核对：各段不抢工作面，队伍连续，步距已最小', ()
     assert.ok(r.terms, '公式与图一致 ' + JSON.stringify(f));
   }
 });
+test('施工段名称', () => {
+  assert.equal(F.nextName(['A楼', 'B楼']), 'C楼'); assert.equal(F.nextName(['1#楼']), '2#楼'); assert.equal(F.nextName(['1段', '2段']), '3段'); assert.equal(F.nextName(['主楼']), '2段');
+  const f = { ...mk([[3, 3, 3]]), names: ['A楼', 'B楼', 'C楼'] }; F.setSegs(f, 5); assert.deepEqual(f.names, ['A楼', 'B楼', 'C楼', 'D楼', 'E楼']); F.setSegs(f, 2); assert.deepEqual(f.names, ['A楼', 'B楼']);
+  assert.deepEqual(E.normalize({ kind: 'flow', name: 'x', tasks: [], flow: { segs: 2, procs: [] } }).flow.names, ['1段', '2段']);
+});
 test('改段数、保存读回', () => {
   const f = mk([[3, 3], [2, 4]]); F.setSegs(f, 4); assert.deepEqual(f.procs.map((p) => p.t), [[3, 3, 3, 3], [2, 4, null, null]]); assert.equal(F.compute(f).done, false);
   const p = { name: 'x', kind: 'flow', tasks: [], flow: { ...mk([[1, 2]], { mode: 'multi' }), start: E.parseDate('2026-3-1') } };

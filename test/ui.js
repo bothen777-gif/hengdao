@@ -51,11 +51,11 @@ const S = [['土方开挖','6-1','6-3',3],['基础处理','6-2','6-4',3],['基�
   [app, w] = await launch(); await w.waitForSelector('.go'); await shot('10-home'); await w.click('.go'); assert.equal(await val(1, 'duration'), '7'); assert.match(await w.textContent('.r:nth-child(3) small'), /1FS，2FS\+1天/);
   // 流水施工
   await w.click('#back'); await w.click('#new'); await w.fill('#ask-i', '一号楼基础'); await w.click('#ask-k label:nth-of-type(2)'); await shot('11-new'); await w.click('#ask-ok');
-  await w.waitForSelector('#w-table'); await w.fill('#w-start', '2026-3-2'); await w.keyboard.press('Enter');
+  await w.waitForSelector('#w-table'); assert.equal(await w.inputValue('[data-w="seg:2"]'), 'C楼'); await w.click('#w-more'); assert.equal(await w.inputValue('[data-w="seg:3"]'), 'D楼'); await w.fill('[data-w="seg:3"]', '地下车库'); await w.fill('#w-start', '2026-3-2'); await w.keyboard.press('Enter');
   const names = ['挖土方', '做垫层', '砌基础', '回填土'], rh = ['2 3 2 1', '3 2 4 2', '3 4 2 3', '2'];
   for (let i = 0; i < 4; i++) { await w.click('.addp'); await w.keyboard.type(names[i]); await w.keyboard.press('Tab'); await w.keyboard.type(rh[i]); await w.keyboard.press('Tab'); }
   const res = () => w.textContent('#w-res'); assert.match(await res(), /无节奏.*2 \+ 3 \+ 6\) \+ 8 = 19 天/);
-  assert.equal(await w.textContent('#st-e'), '2026-03-20'); await shot('12-flow');
+  assert.equal(await w.textContent('#st-e'), '2026-03-20'); assert.equal(await w.locator('#chart .seg').count(), 16); assert.equal(new Set(await w.locator('#chart .seg').evaluateAll((a) => a.slice(0, 4).map((x) => x.getAttribute('fill')))).size, 4); assert.match(await w.textContent('#chart'), /A楼[\s\S]*地下车库/); await shot('12-flow');
   await w.fill('#w-table tbody tr:nth-child(2) td:nth-last-child(3) input', '2'); await w.keyboard.press('Enter'); assert.equal(await w.textContent('#st-d'), '21 天');
   await app.evaluate(({ dialog }, d) => { dialog.showSaveDialog = async (_w, o) => ({ canceled: false, filePath: d + '/flow-' + (global.n = (global.n || 0) + 1) + '.' + o.filters[0].extensions[0] }); }, path.resolve(out));
   for (const k of [1, 2, 4]) { await w.click('#export'); await w.click(`#menu button:nth-child(${k})`); await w.waitForSelector('#toast button'); assert.match(await w.textContent('#toast'), /导出好了/); await w.evaluate(() => { document.getElementById('toast').hidden = true; }); }
