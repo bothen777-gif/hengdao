@@ -1,0 +1,60 @@
+const test = require('node:test'); const assert = require('node:assert');
+const E = require('../src/engine');
+const D = (s) => E.parseDate(s);
+const T = (id, o = {}) => ({ id, name: id, start: null, end: null, duration: null, preds: [], ...o });
+const run = (ts, id) => { const r = E.schedule(ts).get(id); return [E.toISO(r.s), E.toISO(r.e), r.d]; };
+const link = (type, lag = 0, id = 'a') => ({ id, type, lag });
+
+test('日期写法', () => {
+  for (const s of ['2023-6-1', '2023/06/01', '2023.6.1', '20230601', '2023年6月1日']) assert.equal(E.toISO(D(s)), '2023-06-01');
+  assert.equal(E.toISO(E.parseDate('6/1', 2023)), '2023-06-01');
+  assert.equal(D('2023-2-30'), null); assert.equal(D('abc'), null);
+});
+test('结束日期与工期互算，开始当天算一天', () => {
+  const t = T('a', { start: D('2023-06-01') });
+  const r = () => E.schedule([t]).get('a');
+  assert.equal(E.setField(t, 'end', D('2023-06-03'), r()), null); assert.equal(t.duration, 3);
+  E.setField(t, 'duration', 5, r()); assert.deepEqual(run([t], 'a'), ['2023-06-01', '2023-06-05', 5]);
+  E.setField(t, 'start', D('2023-06-10'), r()); assert.deepEqual(run([t], 'a'), ['2023-06-10', '2023-06-14', 5]);
+  assert.ok(E.setField(t, 'end', D('2023-06-09'), r())); assert.equal(t.duration, 5);
+});
+test('先填结束日期也行', () => {
+  let t = T('a'); const r = () => E.schedule([t]).get('a');
+  E.setField(t, 'end', D('2023-06-10'), r()); E.setField(t, 'duration', 3, r());
+  assert.deepEqual(run([t], 'a'), ['2023-06-08', '2023-06-10', 3]);
+  t = T('a'); E.setField(t, 'end', D('2023-06-10'), r()); E.setField(t, 'start', D('2023-06-01'), r());
+  assert.deepEqual(run([t], 'a'), ['2023-06-01', '2023-06-10', 10]);
+});
+const a = T('a', { start: D('2023-06-01'), duration: 5 }); // 1~5 日
+test('FS / SS / FF 与间隔', () => {
+  const b = (...p) => [a, T('b', { duration: 3, preds: p })];
+  assert.deepEqual(run(b(link('FS')), 'b'), ['2023-06-06', '2023-06-08', 3]);
+  assert.deepEqual(run(b(link('FS', 2)), 'b'), ['2023-06-08', '2023-06-10', 3]);
+  assert.deepEqual(run(b(link('FS', -2)), 'b'), ['2023-06-04', '2023-06-06', 3]);
+  assert.deepEqual(run(b(link('SS')), 'b'), ['2023-06-01', '2023-06-03', 3]);
+  assert.deepEqual(run(b(link('SS', 1)), 'b'), ['2023-06-02', '2023-06-04', 3]);
+  assert.deepEqual(run(b(link('FF')), 'b'), ['2023-06-03', '2023-06-05', 3]);
+  assert.deepEqual(run(b(link('FF', 2)), 'b'), ['2023-06-05', '2023-06-07', 3]);
+});
+test('多个前置取最晚；前置在后面的行也能算；连锁更新', () => {
+  const c = T('c', { start: D('2023-06-04'), duration: 6 });
+  const ts = [T('d', { duration: 1, preds: [link('FS', 0, 'b')] }), a, T('b', { duration: 2, preds: [link('FS'), link('FS', 0, 'c')] }), c];
+  assert.deepEqual(run(ts, 'b'), ['2023-06-10', '2023-06-11', 2]);
+  assert.deepEqual(run(ts, 'd'), ['2023-06-12', '2023-06-12', 1]);
+});
+test('前置缺日期则等待；循环不死机；循环候选被识别', () => {
+  assert.equal(E.schedule([T('a'), T('b', { duration: 1, preds: [link('FS')] })]).get('b').waiting, 'pred');
+  const loop = [T('a', { duration: 1, preds: [link('FS', 0, 'b')] }), T('b', { duration: 1, preds: [link('FS')] })];
+  assert.equal(E.schedule(loop).get('a').s, null);
+  const chain = [a, T('b', { preds: [link('FS')] }), T('c', { preds: [link('SS', 0, 'b')] })];
+  assert.deepEqual([...E.dependents(chain, 'a')], ['b', 'c']);
+});
+test('删除前置后保留算出的日期', () => {
+  const ts = E.removeTask([a, T('b', { duration: 2, preds: [link('FS')] })], 'a');
+  assert.deepEqual(run(ts, 'b'), ['2023-06-06', '2023-06-07', 2]);
+});
+test('保存再读回一致；坏文件报错', () => {
+  const p = { name: 'x', tasks: [a, T('b', { duration: 2, preds: [link('FF', 3)] })] };
+  assert.deepEqual(E.normalize(JSON.parse(JSON.stringify(E.serialize(p)))), p);
+  assert.throws(() => E.normalize({})); assert.throws(() => E.normalize(null));
+});

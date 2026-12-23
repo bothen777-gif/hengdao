@@ -1,0 +1,181 @@
+/* 进度计算核心：纯函数，界面、测试共用。日期内部用“天序号”（1970-01-01 起的整数天）。 */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Engine = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const DAY = 86400000;
+  const MAX_DURATION = 3650;
+  const TYPES = ['FS', 'SS', 'FF'];
+
+  function ymd(y, m, d) {
+    const t = new Date(Date.UTC(y, m - 1, d));
+    if (t.getUTCFullYear() !== y || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) return null;
+    if (y < 1990 || y > 2199) return null;
+    return Math.round(t.getTime() / DAY);
+  }
+  function parts(n) {
+    const t = new Date(n * DAY);
+    return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate(), w: t.getUTCDay() };
+  }
+  function toISO(n) {
+    if (n == null) return '';
+    const p = parts(n);
+    return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
+  }
+  function today() { const t = new Date(); return ymd(t.getFullYear(), t.getMonth() + 1, t.getDate()); }
+
+  // 接受 2026-6-1、2026/6/1、2026.6.1、2026年6月1日、20260601、6-1、6/1、6月1日
+  function parseDate(text, refYear) {
+    const s = String(text == null ? '' : text).trim().replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248));
+    let m = s.match(/^(\d{4})(\d{2})(\d{2})$/) || s.match(/^(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?$/);
+    if (m) return ymd(+m[1], +m[2], +m[3]);
+    m = s.match(/^(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?$/);
+    if (m) return ymd(refYear || new Date().getFullYear(), +m[1], +m[2]);
+    return null;
+  }
+
+  // 工序：{id,name,start,duration,end,preds:[{id,type,lag}]}，start/end 是天序号；end 只在开始日期和工期都没定时暂存
+  function schedule(tasks) {
+    const byId = new Map(tasks.map((t) => [t.id, t]));
+    const out = new Map();
+    const visiting = new Set();
+    function visit(t) {
+      if (out.has(t.id)) return out.get(t.id);
+      if (visiting.has(t.id)) return { s: null, e: null, d: null, auto: true, cycle: true };
+      visiting.add(t.id);
+      const d = t.duration || null;
+      const preds = (t.preds || []).filter((p) => byId.has(p.id));
+      const r = { s: null, e: null, d, auto: preds.length > 0, driver: null, waiting: null };
+      if (!preds.length) {
+        r.s = t.start == null ? null : t.start;
+        if (r.s != null && d) r.e = r.s + d - 1;
+        else if (r.s == null && t.end != null) r.e = t.end;
+      } else {
+        for (const p of preds) {
+          const q = visit(byId.get(p.id));
+          const lag = p.lag || 0;
+          let s = null;
+          if (q.cycle) r.waiting = 'cycle';
+          else if (p.type === 'SS') { if (q.s != null) s = q.s + lag; }
+          else if (p.type === 'FF') {
+            if (q.s != null && q.e != null && d) s = q.e + lag - d + 1;
+            else if (q.s != null && q.e != null && !r.waiting) r.waiting = 'duration';
+          } else if (q.s != null && q.e != null) s = q.e + 1 + lag;
+          if (s == null) { if (!r.waiting) r.waiting = 'pred'; continue; }
+          if (r.s == null || s > r.s) { r.s = s; r.driver = p; }
+        }
+        if (r.waiting) { r.s = null; r.driver = null; }
+        if (r.s != null && d) r.e = r.s + d - 1;
+      }
+      visiting.delete(t.id);
+      out.set(t.id, r);
+      return r;
+    }
+    tasks.forEach(visit);
+    return out;
+  }
+
+  // 会（直接或间接）依赖 id 的工序；它们不能再当 id 的前置，否则成环
+  function dependents(tasks, id) {
+    const res = new Set();
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const t of tasks) {
+        if (res.has(t.id)) continue;
+        if ((t.preds || []).some((p) => p.id === id || res.has(p.id))) { res.add(t.id); grew = true; }
+      }
+    }
+    return res;
+  }
+
+  // 修改 start / end / duration 中的一个，另一个自动算。r 是当前计算结果。返回错误文字或 null
+  function setField(t, field, val, r) {
+    if (field === 'start') {
+      if (r.auto) return '开始日期由前置工作自动计算';
+      if (val != null && t.end != null && !t.duration) {
+        if (t.end < val) return '开始日期不能晚于结束日期';
+        if (t.end - val + 1 > MAX_DURATION) return `工期不能超过 ${MAX_DURATION} 天`;
+        t.duration = t.end - val + 1;
+        t.end = null;
+      }
+      t.start = val;
+      return null;
+    }
+    if (field === 'duration') {
+      if (val != null && (!Number.isInteger(val) || val < 1 || val > MAX_DURATION)) return `工期请填 1 到 ${MAX_DURATION} 的整数`;
+      t.duration = val;
+      if (val && !r.auto && t.start == null && t.end != null) { t.start = t.end - val + 1; t.end = null; }
+      return null;
+    }
+    if (val == null) { t.end = null; if (r.s != null) t.duration = null; return null; }
+    if (r.s != null) {
+      if (val < r.s) return '结束日期不能早于开始日期';
+      if (val - r.s + 1 > MAX_DURATION) return `工期不能超过 ${MAX_DURATION} 天`;
+      t.duration = val - r.s + 1; t.end = null;
+      return null;
+    }
+    if (r.auto) return '要先算出开始日期，才能填结束日期';
+    if (t.duration) { t.start = val - t.duration + 1; t.end = null; } else t.end = val;
+    return null;
+  }
+
+  function removeTask(tasks, id) {
+    const sch = schedule(tasks);
+    return tasks.filter((t) => t.id !== id).map((t) => {
+      if (!(t.preds || []).some((p) => p.id === id)) return t;
+      const preds = t.preds.filter((p) => p.id !== id);
+      const n = { ...t, preds };
+      if (!preds.length) n.start = sch.get(t.id).s; // 没有前置了：保留原来算出的日期
+      return n;
+    });
+  }
+
+  function summary(tasks, sch) {
+    let s = null, e = null;
+    for (const t of tasks) {
+      const r = sch.get(t.id);
+      if (r.s != null && (s == null || r.s < s)) s = r.s;
+      if (r.s != null && r.e != null && (e == null || r.e > e)) e = r.e;
+    }
+    return { s, e, days: s != null && e != null ? e - s + 1 : null };
+  }
+
+  function predText(t, tasks) {
+    return (t.preds || []).map((p) => {
+      const i = tasks.findIndex((x) => x.id === p.id);
+      return i < 0 ? '' : `${i + 1}${p.type}${p.lag ? (p.lag > 0 ? '+' : '−') + Math.abs(p.lag) + '天' : ''}`;
+    }).filter(Boolean).join('，');
+  }
+
+  // 清洗读入的项目文件
+  function normalize(raw) {
+    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.tasks)) throw new Error('这不是横道图项目文件');
+    const num = (v) => (Number.isInteger(v) ? v : null);
+    const seen = new Set();
+    const tasks = raw.tasks.slice(0, 5000).map((t, i) => {
+      let id = String((t && t.id) || 't' + i);
+      while (seen.has(id)) id += '_';
+      seen.add(id);
+      const d = num(t && t.duration);
+      return {
+        id, name: String((t && t.name) || '').slice(0, 100),
+        start: parseDate(t && t.start), end: parseDate(t && t.end),
+        duration: d && d > 0 && d <= MAX_DURATION ? d : null,
+        preds: Array.isArray(t && t.preds) ? t.preds.filter((p) => p && typeof p === 'object').map((p) => ({
+          id: String(p.id), type: TYPES.includes(p.type) ? p.type : 'FS',
+          lag: Math.max(-999, Math.min(999, num(p.lag) || 0))
+        })) : []
+      };
+    });
+    for (const t of tasks) t.preds = t.preds.filter((p, i, a) => p.id !== t.id && seen.has(p.id) && a.findIndex((x) => x.id === p.id) === i);
+    return { name: String(raw.name || '未命名项目').slice(0, 100), tasks };
+  }
+  function serialize(p) {
+    return { format: 'hengdao', version: 1, name: p.name,
+      tasks: p.tasks.map((t) => ({ id: t.id, name: t.name, start: toISO(t.start) || null, end: toISO(t.end) || null, duration: t.duration || null, preds: t.preds })) };
+  }
+
+  return { DAY, TYPES, MAX_DURATION, ymd, parts, toISO, today, parseDate, schedule, dependents, setField, removeTask, summary, predText, normalize, serialize };
+});

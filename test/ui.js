@@ -1,0 +1,53 @@
+// 端到端：用真实界面录入示例图的数据，核对日期、横道和导出。运行：node test/ui.js <输出目录>
+let pw; try { pw = require('playwright'); } catch { pw = require('playwright-core'); } const { _electron } = pw; const assert = require('assert'); const fs = require('fs'); const path = require('path');
+const out = process.argv[2] || 'test-out'; fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
+const S = [['土方开挖','6-1','6-3',3],['基础处理','6-2','6-4',3],['基础垫层','6-4','6-8',5],['垫层清理','6-9','6-10',2],['筏板基础钢筋绑扎','6-11','6-15',5],['基础钢筋绑扎','6-12','6-18',7],['筏板基础模板支护','6-19','6-20',2],['基础模板支护','6-20','6-22',3],['基础混凝土浇筑','6-23','6-28',6],['二层柱子钢筋绑扎','6-29','6-30',2],['基础二层钢筋绑扎','6-30','7-1',2],['二层柱支模板送梁底','7-1','7-4',4],['合梁邦','7-2','7-6',5],['基础二层支模板','7-5','7-12',8],['二层混凝土浇筑','7-12','7-15',4],['二层混凝土养护','7-15','7-17',3],['零星项目施工','7-15','7-18',4],['现场清扫','7-18','7-18',1],['竣工验收','7-18','7-20',3]];
+(async () => {
+  const launch = async () => { const app = await _electron.launch({ executablePath: process.env.APP || require('electron'), args: process.env.APP ? ['--no-sandbox'] : ['--no-sandbox', path.join(__dirname, '..')], env: { ...process.env, HENGDAO_DATA: path.resolve(out, 'data') } });
+    const w = await app.firstWindow(); w.on('pageerror', (e) => { console.log('PAGEERROR', e); process.exitCode = 1; }); w.on('console', (m) => { if (m.type() === 'error') { console.log('CONSOLE', m.text()); process.exitCode = 1; } }); return [app, w]; };
+  let [app, w] = await launch(); const shot = (n) => w.screenshot({ path: path.join(out, n + '.png') });
+  await w.waitForSelector('.empty'); await shot('1-home');
+  await w.click('#new'); await w.fill('#ask-i', '某某项目'); await w.keyboard.press('Enter'); await w.waitForSelector('.ghost'); await shot('2-empty');
+  const val = (i, f) => w.inputValue(`.r:nth-child(${i}) [data-f=${f}]`);
+  await w.click('.ghost .nm');
+  for (let i = 0; i < S.length; i++) {
+    const [n, s, e, d] = S[i];
+    await w.fill('#f-name', n); await w.fill('#f-start', i ? s : '2023-' + s);
+    if (i % 2) await w.fill('#f-dur', String(d)); else await w.fill('#f-end', e);
+    await w.click(i < S.length - 1 ? '#dlg-next' : '#dlg-ok');
+  }
+  const iso = (x) => '2023-' + x.split('-').map((a) => a.padStart(2, '0')).join('-');
+  for (let i = 0; i < S.length; i++) assert.deepEqual([await val(i + 1, 'start'), await val(i + 1, 'end'), await val(i + 1, 'duration')], [iso(S[i][1]), iso(S[i][2]), String(S[i][3])], S[i][0]);
+  assert.equal(await w.textContent('#st-d'), '50 天'); await shot('3-sample');
+  await app.evaluate(({ dialog }, d) => { dialog.showSaveDialog = async (_w, o) => ({ canceled: false, filePath: d + '/out-' + (global.n = (global.n || 0) + 1) + '.' + o.filters[0].extensions[0] }); }, path.resolve(out));
+  for (const k of [1, 2, 3, 4]) { await w.click('#export'); if (k === 1) await shot('4-menu'); await w.click(`#menu button:nth-child(${k})`); await w.waitForSelector('#toast button'); assert.match(await w.textContent('#toast'), /导出好了/); await w.evaluate(() => { document.getElementById('toast').hidden = true; }); }
+  // 表格内直接改，然后立刻点别处
+  await w.fill('.r:nth-child(1) [data-f=duration]', '5'); await w.click('.r:nth-child(2) .nm');
+  assert.equal(await val(1, 'end'), '2023-06-05'); assert.equal(await w.inputValue('#f-name'), '基础处理');
+  // 前置：多选 + SS + 间隔
+  await w.click('#preds .p[data-id]:nth-child(1)'); assert.equal(await w.inputValue('#f-start'), '2023-06-06');
+  await w.selectOption('#preds .p:nth-child(1) select', 'SS'); assert.equal(await w.inputValue('#f-start'), '2023-06-01');
+  await w.fill('#preds .p:nth-child(1) .lag input', '2'); await w.keyboard.press('Tab'); assert.equal(await w.inputValue('#f-start'), '2023-06-03');
+  await w.selectOption('#preds .p:nth-child(1) select', 'FF'); assert.equal(await w.inputValue('#f-end'), '2023-06-07'); await shot('5-dialog');
+  await w.click('#dlg-ok'); assert.equal(await val(2, 'end'), '2023-06-07');
+  await w.click('.r:nth-child(3) .nm'); await w.click('#preds .p:nth-child(1)'); await w.click('#preds .p:nth-child(2)'); await w.fill('#preds .p:nth-child(2) .lag input', '1'); await w.keyboard.press('Enter');
+  assert.equal(await w.isVisible('#dlg'), false); assert.equal(await val(3, 'start'), '2023-06-09');
+  await w.click('.r:nth-child(4) .nm'); await w.click('#preds .p:nth-child(3)'); await w.selectOption('#preds .p:nth-child(3) select', 'SS'); await w.fill('#preds .p:nth-child(3) .lag input', '-2'); await w.click('#dlg-ok');
+  assert.equal(await val(4, 'start'), '2023-06-07');
+  // 连锁：改第 1 道，后面都跟着走；循环候选不可选
+  await w.fill('.r:nth-child(1) [data-f=duration]', '6'); await w.keyboard.press('Enter'); assert.equal(await val(3, 'start'), '2023-06-10'); assert.equal(await val(4, 'start'), '2023-06-08');
+  await w.click('.r:nth-child(1) .nm'); assert.equal(await w.isDisabled('#preds .p:nth-child(1) [type=checkbox]'), true); await shot('6-blocked'); await w.keyboard.press('Escape');
+  await shot('7-links');
+  // 错误输入：提示并恢复；弹框里错误输入不保存
+  await w.fill('.r:nth-child(1) [data-f=start]', 'abc'); await w.keyboard.press('Enter'); assert.equal(await val(1, 'start'), '2023-06-01'); assert.match(await w.textContent('#toast'), /看不懂/);
+  await w.click('.r:nth-child(1) .nm'); await w.fill('#f-dur', '0'); await w.click('#dlg-ok'); assert.equal(await w.isVisible('#dlg'), true); await w.click('#dlg-cancel');
+  await w.click('.ghost .nm'); await w.click('#dlg-ok'); assert.match(await w.textContent('#dlg-msg'), /名称/); await w.click('#dlg-cancel');
+  // 删除 + 撤销
+  await w.hover('.r:nth-child(1)'); await w.click('.r:nth-child(1) .no'); await shot('8-rowmenu'); await w.click('#menu .del'); assert.equal(await w.locator('.r').count(), 19);
+  assert.equal(await val(1, 'end'), '2023-06-08'); await w.click('#toast button'); assert.equal(await w.locator('.r').count(), 20); assert.equal(await val(1, 'start'), '2023-06-01');
+  await w.click('#zfit'); await w.setViewportSize({ width: 1040, height: 640 }).catch(() => {}); await shot('9-small');
+  // 没失焦就关窗口，重开后数据还在
+  await w.fill('.r:nth-child(1) [data-f=duration]', '7'); await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close()).catch(() => {}); await new Promise((r) => setTimeout(r, 1500)); await app.close().catch(() => {});
+  [app, w] = await launch(); await w.waitForSelector('.go'); await shot('10-home'); await w.click('.go'); assert.equal(await val(1, 'duration'), '7'); assert.match(await w.textContent('.r:nth-child(3) small'), /1FS，2FS\+1天/);
+  await app.close(); console.log('UI OK');
+})().catch((e) => { console.error(e); process.exit(1); });

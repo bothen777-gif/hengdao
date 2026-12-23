@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>横道图 施工进度计划</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg hidden><defs>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-4"/></symbol>
+<symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h4"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+<symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><path d="M12 5.5v.01M12 12v.01M12 18.5v.01" stroke-width="3"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M5 4v10a3 3 0 0 0 3 3h10M14 13l4 4-4 4"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+</defs></svg>
+
+<main id="home">
+  <header class="home-head">
+    <div><h1>施工进度横道图</h1><p>新建一个项目，填上工序、日期和工期，横道自动画出来。</p></div>
+    <div class="acts">
+      <button class="btn" id="import"><svg><use href="#i-open"/></svg>打开项目文件</button>
+      <button class="btn primary" id="new"><svg><use href="#i-plus"/></svg>新建项目</button>
+    </div>
+  </header>
+  <ul id="projects"></ul>
+</main>
+
+<main id="editor" hidden>
+  <header class="bar">
+    <button class="btn icon" id="back" aria-label="返回项目列表" title="返回项目列表"><svg><use href="#i-back"/></svg></button>
+    <input id="title" aria-label="项目名称" maxlength="100">
+    <dl id="stats"><div><dt>开始日期</dt><dd id="st-s"></dd></div><div><dt>结束日期</dt><dd id="st-e"></dd></div><div class="hot"><dt>总工期</dt><dd id="st-d"></dd></div></dl>
+    <div class="acts">
+      <button class="btn icon" id="undo" aria-label="撤销" title="撤销 (Ctrl+Z)"><svg><use href="#i-undo"/></svg></button>
+      <button class="btn icon" id="redo" aria-label="重做" title="重做 (Ctrl+Y)"><svg><use href="#i-redo"/></svg></button>
+      <span class="sep"></span>
+      <button class="btn icon" id="links" aria-label="显示工序连线" title="显示工序连线" aria-pressed="true"><svg><use href="#i-link"/></svg></button>
+      <button class="btn icon" id="zout" aria-label="缩小日期" title="缩小日期"><svg><use href="#i-minus"/></svg></button>
+      <button class="btn" id="zfit" title="整个工期正好铺满窗口">适应窗口</button>
+      <button class="btn icon" id="zin" aria-label="放大日期" title="放大日期"><svg><use href="#i-plus"/></svg></button>
+      <span class="sep"></span>
+      <button class="btn primary" id="export" aria-haspopup="menu"><svg><use href="#i-down"/></svg>导出</button>
+    </div>
+  </header>
+  <div id="scroll">
+    <div class="line head">
+      <div class="left"><span>序号</span><span class="l">施工工序</span><span>开始日期</span><span>结束日期</span><span>工期</span></div>
+      <svg id="axis" aria-hidden="true"></svg>
+    </div>
+    <div class="line body">
+      <div class="left" id="rows"></div>
+      <svg id="chart" role="img" aria-label="横道图"></svg>
+    </div>
+  </div>
+</main>
+
+<dialog id="dlg" aria-labelledby="dlg-h"><form method="dialog" novalidate>
+  <header><h2 id="dlg-h">前置工作列表</h2><span id="dlg-no"></span><button type="button" class="btn icon" id="dlg-x" aria-label="关闭"><svg><use href="#i-x"/></svg></button></header>
+  <div class="fields">
+    <label class="wide">施工工序名称<input id="f-name" maxlength="100" autocomplete="off"></label>
+    <label>持续时间（天）<input id="f-dur" inputmode="numeric" autocomplete="off"></label>
+    <label>开始日期<span class="date"><input id="f-start" autocomplete="off" placeholder="如 6-1"><button type="button" tabindex="-1" aria-label="选日期"><svg><use href="#i-cal"/></svg></button></span></label>
+    <label>结束日期<span class="date"><input id="f-end" autocomplete="off"><button type="button" tabindex="-1" aria-label="选日期"><svg><use href="#i-cal"/></svg></button></span></label>
+  </div>
+  <p id="dlg-msg" role="status"></p>
+  <section>
+    <div class="sec"><h3>选择前置工序<small>可以多选</small></h3><input id="f-find" type="search" placeholder="查找工序" aria-label="查找工序"></div>
+    <div class="ph"><span></span><span>序号</span><span>施工工序</span><span>关系</span><span>间隔天数</span></div>
+    <div id="preds"></div>
+    <p class="legend"><b>FS</b> 前置做完，本工序才开始<b>SS</b> 和前置同时开始<b>FF</b> 和前置同时结束<i>间隔填负数表示提前几天</i></p>
+  </section>
+  <footer><button type="button" class="btn" id="dlg-cancel">取消</button><button type="button" class="btn" id="dlg-next">保存，继续下一道</button><button type="submit" class="btn primary" id="dlg-ok">保存</button></footer>
+</form></dialog>
+
+<dialog id="ask" aria-labelledby="ask-h"><form method="dialog" novalidate>
+  <h2 id="ask-h"></h2><p id="ask-p"></p><label id="ask-l">项目名称<input id="ask-i" maxlength="100" autocomplete="off"></label>
+  <footer><button type="button" class="btn" id="ask-no">取消</button><button type="submit" class="btn primary" id="ask-ok"></button></footer>
+</form></dialog>
+<div id="menu" role="menu" hidden></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<input type="date" id="picker" tabindex="-1" aria-hidden="true">
+<script src="../engine.js"></script><script src="print.js"></script><script src="app.js"></script>
+</body>
+</html>

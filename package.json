@@ -1,0 +1,53 @@
+{
+  "name": "hengdao",
+  "productName": "HengDao",
+  "version": "1.0.0",
+  "description": "横道图：施工进度计划软件，填日期和工期自动生成横道，支持 FS/SS/FF 前置工作，导出 Excel 和 PDF",
+  "main": "src/main.js",
+  "author": "HengDao",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/engine.test.js test/excel.test.js",
+    "dist:win": "electron-builder --win --x64 --dir && node scripts/makeInstaller.js"
+  },
+  "build": {
+    "appId": "io.github.hengdao.app",
+    "productName": "HengDao",
+    "copyright": "MIT License",
+    "files": [
+      "src/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "electronLanguages": [
+      "zh-CN",
+      "en-US"
+    ],
+    "afterPack": "scripts/afterPack.js",
+    "win": {
+      "target": [
+        "dir"
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "publish": null
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bothen777-gif/hengdao.git"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "resedit": "^3.1.1"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0"
+  }
+}

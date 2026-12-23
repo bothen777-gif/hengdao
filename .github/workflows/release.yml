@@ -1,0 +1,70 @@
+name: Build Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['src/**', 'build/**', 'installer/**', 'scripts/**', 'package.json', 'package-lock.json', '.github/workflows/**']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Install NSIS
+        run: choco install nsis -y --no-progress
+      - name: Build
+        run: npm run dist:win
+      - name: Install, launch and uninstall check
+        shell: pwsh
+        run: |
+          $setup = (Get-Item dist/HengDao-Setup-*.exe).FullName
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\HengDao\HengDao.exe"
+          if (!(Test-Path $exe)) { throw 'not installed' }
+          npm i --no-save playwright-core
+          $env:APP = $exe; node test/ui.js test-out
+          if ($LASTEXITCODE -ne 0) { throw 'ui test failed' }
+          Start-Sleep 2
+          Start-Process "$env:LOCALAPPDATA\Programs\HengDao\Uninstall HengDao.exe" -ArgumentList '/S' -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path $exe); $i++) { Start-Sleep 1 }
+          if (Test-Path $exe) { throw 'not uninstalled' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-screenshots
+          path: test-out/*.*
+          if-no-files-found: ignore
+      - name: Portable zip
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          Rename-Item dist/win-unpacked HengDao
+          Compress-Archive -Path dist/HengDao -DestinationPath "dist/HengDao-Portable-$v-win-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HengDao-windows
+          path: |
+            dist/HengDao-Setup-*.exe
+            dist/HengDao-Portable-*.zip
+      - name: Publish release v<version>
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$(node -p "require('./package.json').version")"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/HengDao-Setup-*.exe dist/HengDao-Portable-*.zip --clobber
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "横道图 ${TAG#v}" --notes-file .github/release-notes.md \
+              dist/HengDao-Setup-*.exe dist/HengDao-Portable-*.zip
+          fi

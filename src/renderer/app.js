@@ -1,0 +1,386 @@
+'use strict';
+const E = window.Engine, api = window.hengdao;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const icon = (n) => `<svg aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const ROW = 44, HEAD = 56, uid = () => crypto.randomUUID().slice(0, 8);
+
+let P = null, pid = null, sch = null, undo = [], redo = [], saveTimer = null;
+let dayW = 26, fit = false, showLinks = true;
+
+/* ---------- 提示、菜单、确认框 ---------- */
+let toastTimer;
+function toast(msg, o = {}) {
+  const t = $('toast');
+  t.className = o.err ? 'err' : ''; t.textContent = msg; t.hidden = false;
+  if (o.act) { const b = document.createElement('button'); b.textContent = o.act; b.onclick = () => { t.hidden = true; o.fn(); }; t.append(b); }
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, o.act ? 7000 : 4000);
+}
+const tryDo = async (fn) => { try { return await fn(); } catch (e) { toast(e.message, { err: true }); } };
+
+let menuFrom = null;
+function menu(anchor, items, at) {
+  const m = $('menu'); m.replaceChildren(); menuFrom = anchor;
+  for (const it of items) {
+    const b = document.createElement('button');
+    b.setAttribute('role', 'menuitem'); b.textContent = it.label; b.disabled = !!it.off; if (it.del) b.className = 'del';
+    if (it.note) { const s = document.createElement('small'); s.textContent = it.note; b.append(s); }
+    b.onclick = () => { closeMenu(); it.fn(); };
+    m.append(b);
+  }
+  m.hidden = false;
+  const r = at ? { left: at.x, bottom: at.y, top: at.y } : anchor.getBoundingClientRect();
+  const y = r.bottom + 4 + m.offsetHeight > innerHeight ? r.top - 4 - m.offsetHeight : r.bottom + 4;
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = Math.max(8, y) + 'px';
+  m.querySelector('button:not(:disabled)')?.focus();
+}
+function closeMenu(back) { if ($('menu').hidden) return; $('menu').hidden = true; if (back) menuFrom?.focus(); }
+addEventListener('pointerdown', (e) => { if (!$('menu').contains(e.target)) closeMenu(); }, true);
+$('menu').onkeydown = (e) => {
+  const bs = [...$('menu').querySelectorAll('button:not(:disabled)')], i = bs.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown') bs[(i + 1) % bs.length].focus();
+  else if (e.key === 'ArrowUp') bs[(i - 1 + bs.length) % bs.length].focus();
+  else if (e.key === 'Escape') closeMenu(true); else return;
+  e.preventDefault();
+};
+
+function ask({ title, text, input, ok, danger }) {
+  return new Promise((res) => {
+    const d = $('ask'), i = $('ask-i');
+    $('ask-h').textContent = title; $('ask-p').textContent = text || ''; $('ask-p').hidden = !text;
+    $('ask-l').hidden = input == null; i.value = input || ''; i.classList.remove('bad');
+    $('ask-ok').textContent = ok; $('ask-ok').classList.toggle('danger', !!danger);
+    let val = null;
+    d.querySelector('form').onsubmit = (e) => {
+      if (input != null && !i.value.trim()) { e.preventDefault(); i.classList.add('bad'); i.focus(); return; }
+      val = input != null ? i.value.trim() : true;
+    };
+    $('ask-no').onclick = () => d.close();
+    d.onclose = () => res(val);
+    d.showModal(); (input != null ? i : $('ask-no')).focus();
+  });
+}
+
+/* ---------- 选日期 ---------- */
+let pickCb = null;
+function pick(anchor, value, cb) {
+  const p = $('picker'), r = anchor.getBoundingClientRect(), host = anchor.closest('dialog') || document.body;
+  host.append(p);
+  p.style.left = r.left + 'px'; p.style.top = r.bottom + 'px';
+  p.value = E.toISO(value == null ? E.today() : value); pickCb = cb;
+  try { p.showPicker(); } catch { /* 系统不支持就手输 */ }
+}
+$('picker').onchange = () => { const v = E.parseDate($('picker').value); if (v != null && pickCb) pickCb(v); };
+
+/* ---------- 项目列表 ---------- */
+async function home() {
+  await flush();
+  P = null; pid = null;
+  $('editor').hidden = true; $('home').hidden = false; document.title = '横道图 施工进度计划';
+  const list = (await tryDo(() => api.list())) || [], ul = $('projects');
+  ul.replaceChildren();
+  if (!list.length) ul.innerHTML = '<li class="empty">还没有项目，点右上角“新建项目”开始。</li>';
+  for (const it of list) {
+    let p = null; try { p = E.normalize(it.project); } catch { /* 坏文件 */ }
+    const s = p && E.summary(p.tasks, E.schedule(p.tasks)), li = document.createElement('li');
+    li.innerHTML = `<button class="go" ${p ? '' : 'disabled'}><b>${p ? esc(p.name) : '无法读取的项目文件'}</b><span>${p ? p.tasks.length + ' 道工序' : ''}</span><span>${s && s.days ? E.toISO(s.s) + ' ~ ' + E.toISO(s.e) : ''}</span><span>${s && s.days ? s.days + ' 天' : ''}</span></button><button class="btn icon" aria-label="删除项目" title="删除项目">${icon('trash')}</button>`;
+    const [go, del] = li.querySelectorAll('button');
+    go.onclick = () => open(it.id, p);
+    del.onclick = async () => {
+      if (await ask({ title: `删除“${p ? p.name : '无法读取的项目'}”？`, text: '项目文件会移到回收站，可以从那里找回来。', ok: '删除', danger: true })) { await tryDo(() => api.remove(it.id)); home(); }
+    };
+    ul.append(li);
+  }
+}
+$('new').onclick = async () => {
+  const name = await ask({ title: '新建项目', input: '', ok: '创建' });
+  if (!name) return;
+  const p = { name, tasks: [] }, id = await tryDo(() => api.create(E.serialize(p)));
+  if (id) open(id, p);
+};
+$('import').onclick = () => tryDo(async () => {
+  const raw = await api.importFile(); if (!raw) return;
+  const p = E.normalize(raw); open(await api.create(E.serialize(p)), p);
+});
+function open(id, p) {
+  P = p; pid = id; undo = []; redo = []; fit = false; dayW = 26; rowEls.clear(); $('rows').replaceChildren();
+  $('home').hidden = true; $('editor').hidden = false; $('scroll').scrollTo(0, 0);
+  render();
+}
+
+/* ---------- 保存、撤销 ---------- */
+function touch() { clearTimeout(saveTimer); saveTimer = setTimeout(flush, 300); }
+async function flush() {
+  if (!saveTimer) return; clearTimeout(saveTimer); saveTimer = null;
+  if (P) await tryDo(() => api.save(pid, E.serialize(P)));
+}
+addEventListener('beforeunload', () => {
+  document.activeElement?.blur?.(); // 正在输入的内容也存上
+  if (P) api.saveSync(pid, E.serialize(P));
+});
+const snap = () => JSON.stringify({ name: P.name, tasks: P.tasks });
+function change(fn) { // fn 返回错误文字则放弃
+  const before = snap(), err = fn();
+  if (err) { P = JSON.parse(before); render(); toast(err, { err: true }); return false; }
+  if (snap() !== before) { undo.push(before); if (undo.length > 200) undo.shift(); redo = []; touch(); }
+  render(); return true;
+}
+function step(from, to) { if (!from.length) return; to.push(snap()); P = JSON.parse(from.pop()); touch(); render(); }
+$('undo').onclick = () => step(undo, redo); $('redo').onclick = () => step(redo, undo);
+addEventListener('keydown', (e) => {
+  if (!P || !(e.ctrlKey || e.metaKey) || document.querySelector('dialog[open]')) return;
+  const k = e.key.toLowerCase(), a = document.activeElement;
+  if (k !== 'z' && k !== 'y') return;
+  if (a.tagName === 'INPUT' && a.value !== a.defaultValue) return; // 输入到一半时撤销的是文字
+  e.preventDefault(); (k === 'y' || e.shiftKey) ? step(redo, undo) : step(undo, redo);
+});
+$('title').onchange = () => change(() => { P.name = $('title').value.trim() || P.name; });
+$('title').onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); };
+$('back').onclick = home;
+
+/* ---------- 左侧表格：按行复用元素，输入时焦点不会丢 ---------- */
+const rowEls = new Map();
+const setVal = (i, v) => { if (i.value !== v || i.defaultValue !== v) { i.value = v; i.defaultValue = v; } };
+function makeRow(id) {
+  const r = document.createElement('div'); r.className = 'r'; r.dataset.id = id;
+  const cell = (f, l) => `<div class="c"><input data-f="${f}" aria-label="${l}" autocomplete="off">${f === 'duration' ? '' : `<button tabindex="-1" aria-label="选日期">${icon('cal')}</button>`}</div>`;
+  r.innerHTML = `<button class="no" aria-label="行操作" title="行操作"><i></i>${icon('more')}</button><button class="nm"></button>` + cell('start', '开始日期') + cell('end', '结束日期') + cell('duration', '工期');
+  return r;
+}
+const WAIT = { pred: '前置工序还没填日期', duration: '填上工期后才能推算', cycle: '前置关系形成了循环' };
+function render() {
+  sch = E.schedule(P.tasks);
+  const sum = E.summary(P.tasks, sch), box = $('rows'), alive = new Set();
+  document.title = P.name + ' - 横道图'; setVal($('title'), P.name);
+  $('st-s').textContent = E.toISO(sum.s) || '—'; $('st-e').textContent = E.toISO(sum.e) || '—'; $('st-d').textContent = sum.days ? sum.days + ' 天' : '—';
+  $('undo').disabled = !undo.length; $('redo').disabled = !redo.length;
+  P.tasks.forEach((t, i) => {
+    alive.add(t.id);
+    let el = rowEls.get(t.id); if (!el) rowEls.set(t.id, el = makeRow(t.id));
+    if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
+    const r = sch.get(t.id), pt = E.predText(t, P.tasks);
+    el.querySelector('i').textContent = i + 1;
+    const note = r.waiting ? `<small class="warn">${WAIT[r.waiting]}</small>` : pt ? `<small>前置 ${esc(pt)}</small>` : '';
+    const nm = el.querySelector('.nm'), html = `<b>${esc(t.name)}</b>${note}`;
+    if (nm._h !== html) { nm.innerHTML = nm._h = html; nm.title = t.name; }
+    const [s, e, d] = el.querySelectorAll('input');
+    setVal(s, E.toISO(r.s)); setVal(e, E.toISO(r.e)); setVal(d, r.d ? String(r.d) : '');
+    s.readOnly = r.auto; s.title = r.auto ? '由前置工作自动计算' : '';
+    const lockEnd = r.auto && (r.s == null || (r.driver && r.driver.type === 'FF'));
+    e.readOnly = lockEnd; e.title = lockEnd ? '由前置工作自动计算' : '';
+  });
+  for (const [id, el] of rowEls) if (!alive.has(id)) { el.remove(); rowEls.delete(id); }
+  let g = box.querySelector('.ghost');
+  if (!g) { g = document.createElement('div'); g.className = 'r ghost'; g.innerHTML = `<span class="no"><i></i></span><button class="nm">${icon('plus')}添加施工工序</button><span></span><span></span><span></span>`; }
+  g.querySelector('i').textContent = P.tasks.length + 1;
+  if (box.lastChild !== g) box.append(g);
+  drawChart(sum);
+}
+const taskOf = (el) => P.tasks.find((t) => t.id === el.closest('.r')?.dataset.id);
+// 只写了月日时按哪一年算：先看本行日期，再看整个项目，最后用今年
+const refYear = (r) => { if (r && (r.s ?? r.e) != null) return E.parts(r.s ?? r.e).y; const s = E.summary(P.tasks, E.schedule(P.tasks)); return s.s != null ? E.parts(s.s).y : new Date().getFullYear(); };
+function parseField(f, text, r) {
+  const year = refYear(r);
+  const s = text.trim(); if (!s) return { v: null };
+  if (f === 'duration') { const m = s.match(/^(\d+)\s*天?$/); return m ? { v: +m[1] } : { err: '工期请填整数天数' }; }
+  let v = E.parseDate(s, year);
+  if (f === 'end' && v != null && r.s != null && v < r.s && !/^\d{4}/.test(s)) v = E.parseDate(s, year + 1) ?? v; // 跨年：12-20 开始，1-5 结束
+  return v == null ? { err: '日期看不懂，请写成 2026-6-1 或 6-1' } : { v };
+}
+function commit(t, f, text) {
+  const { v, err } = parseField(f, text, sch.get(t.id));
+  change(() => err || E.setField(t, f, v, sch.get(t.id)));
+}
+$('rows').addEventListener('change', (e) => { const t = taskOf(e.target); if (t && e.target.dataset.f) commit(t, e.target.dataset.f, e.target.value); });
+$('rows').addEventListener('focusin', (e) => { if (e.target.dataset.f) e.target.select(); });
+$('rows').addEventListener('keydown', (e) => {
+  const f = e.target.dataset.f; if (!f) return;
+  if (e.key === 'Escape') { e.target.value = e.target.defaultValue; e.target.select(); }
+  const dir = e.key === 'Enter' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (!dir) return;
+  e.preventDefault();
+  const row = e.target.closest('.r'), to = dir > 0 ? row.nextElementSibling : row.previousElementSibling;
+  const n = to?.querySelector(`[data-f=${f}]`); n ? n.focus() : e.target.blur();
+});
+$('rows').addEventListener('click', (e) => {
+  if (e.target.closest('.ghost')) return editTask(null);
+  const t = taskOf(e.target); if (!t) return;
+  if (e.target.closest('.nm')) return editTask(t.id);
+  const no = e.target.closest('.no'); if (no) return rowMenu(t, no);
+  if (e.target.closest('.c button')) {
+    const inp = e.target.closest('.c').querySelector('input'), f = inp.dataset.f, r = sch.get(t.id);
+    pick(inp, f === 'start' ? r.s : r.e ?? r.s, (v) => commit(taskOf(inp) || t, f, E.toISO(v)));
+  }
+});
+$('rows').addEventListener('contextmenu', (e) => { const t = taskOf(e.target); if (t && e.target.tagName !== 'INPUT') { e.preventDefault(); rowMenu(t, e.target.closest('.r').querySelector('.no'), { x: e.clientX, y: e.clientY }); } });
+function rowMenu(t, anchor, at) {
+  const i = P.tasks.indexOf(t), mv = (d) => change(() => { const j = P.tasks.findIndex((x) => x.id === t.id); P.tasks.splice(j + d, 0, P.tasks.splice(j, 1)[0]); });
+  menu(anchor, [
+    { label: '编辑工序和前置', fn: () => editTask(t.id) },
+    { label: '在上面插入一道工序', fn: () => editTask(null, i) },
+    { label: '上移', off: i === 0, fn: () => mv(-1) }, { label: '下移', off: i === P.tasks.length - 1, fn: () => mv(1) },
+    { label: '删除', del: true, fn: () => { change(() => { P.tasks = E.removeTask(P.tasks, t.id); }); toast(`已删除“${t.name}”`, { act: '撤销', fn: () => step(undo, redo) }); } }
+  ], at);
+}
+
+/* ---------- 右侧横道 ---------- */
+let sumCache;
+const roomW = () => Math.max(200, $('scroll').clientWidth - 520);
+function drawChart(sum) {
+  sumCache = sum;
+  const has = sum.days != null, start = (has ? sum.s : sum.s ?? E.today()) - 1, need = (has ? sum.days : 1) + 2, room = roomW();
+  if (fit) dayW = Math.max(2, Math.min(60, room / need));
+  const days = Math.max(need, Math.ceil(room / dayW)), W = days * dayW, n = P.tasks.length, H = Math.max((n + 1) * ROW, $('scroll').clientHeight - HEAD);
+  const X = (d) => (d - start) * dayW, f = (v) => +v.toFixed(2);
+  const every = dayW >= 18 ? 1 : dayW >= 4 ? 5 : 0;
+  let ax = '', bg = '';
+  for (let i = 0; i < days; i++) {
+    const d = E.parts(start + i), x = f(i * dayW);
+    if (i === 0 || d.d === 1) {
+      const len = Math.min(days - i, E.parts(E.ymd(d.m === 12 ? d.y + 1 : d.y, d.m === 12 ? 1 : d.m + 1, 1) - 1).d - d.d + 1) * dayW;
+      const label = len > 80 ? `${d.y}年${d.m}月` : len > 30 ? `${d.m}月` : '';
+      if (label) ax += `<text x="${f(x + 8)}" y="19" font-size="13" font-weight="600" fill="#fff">${label}</text>`;
+      if (i) ax += `<path d="M${x} 0V${HEAD}" stroke="#5FA8A1"/>`;
+      if (i) bg += `<path d="M${x} 0V${H}" stroke="#B9C7CC"/>`;
+    } else if (dayW >= 12) bg += `<path d="M${x} 0V${H}" stroke="#EBF0F2"/>`;
+    if ((d.w === 0 || d.w === 6) && dayW >= 5) bg = `<rect x="${x}" width="${f(dayW)}" height="${H}" fill="#F3F7F8"/>` + bg;
+    if (every && (every === 1 || (d.d % 5 === 0 && d.d < 30))) ax += `<text x="${f(x + dayW / 2)}" y="44" font-size="12" text-anchor="middle" fill="${d.w === 0 || d.w === 6 ? '#B5DDD8' : '#fff'}">${d.d}</text>`;
+  }
+  for (let i = 1; i <= n + 1; i++) bg += `<path d="M0 ${i * ROW - 0.5}H${f(W)}" stroke="#DCE4E7"/>`;
+  let bars = '', deps = '';
+  const idx = new Map(P.tasks.map((t, i) => [t.id, i]));
+  P.tasks.forEach((t, i) => {
+    const r = sch.get(t.id); if (r.s == null || r.e == null) return;
+    const x = f(X(r.s)), w = f(r.d * dayW), y = i * ROW + 11;
+    bars += `<rect class="bar" data-id="${esc(t.id)}" x="${x}" y="${y}" width="${w}" height="22" rx="${Math.min(5, w / 3)}"><title>${esc(t.name)}\n${E.toISO(r.s)} ~ ${E.toISO(r.e)}，${r.d} 天</title></rect>`;
+    if (w >= 40) bars += `<text x="${f(x + w / 2)}" y="${y + 15.5}" font-size="12" font-weight="600" text-anchor="middle" fill="#06302C">${r.d}天</text>`;
+    if (showLinks) for (const p of t.preds) {
+      const q = sch.get(p.id), j = idx.get(p.id); if (!q || q.s == null || q.e == null) continue;
+      const down = i > j, y1 = j * ROW + 22, y2 = i * ROW + 22, mid = down ? i * ROW : (i + 1) * ROW; // 横穿时走行间线
+      const sx = p.type === 'SS' ? X(q.s) : X(q.e + 1), ex = p.type === 'FF' ? X(r.e + 1) : X(r.s), g = 7;
+      let path;
+      if (p.type === 'SS') path = `M${f(sx)} ${y1}H${f(Math.min(sx, ex) - g)}V${y2}H${f(ex - 5)}`;
+      else if (p.type === 'FF') path = `M${f(sx)} ${y1}H${f(Math.max(sx, ex) + g)}V${y2}H${f(ex + 5)}`;
+      else if (ex - sx >= g * 2) path = `M${f(sx)} ${y1}H${f(ex - g)}V${y2}H${f(ex - 5)}`;
+      else path = `M${f(sx)} ${y1}H${f(sx + g)}V${mid}H${f(ex - g)}V${y2}H${f(ex - 5)}`;
+      const o = p.type === 'FF' ? 6 : -6;
+      deps += `<path class="dep" d="${path}"/><path class="tip" d="M${f(ex)} ${y2}l${o} -4v8z"/>`;
+    }
+  });
+  const set = (el, h, html) => { el.setAttribute('width', f(W)); el.setAttribute('height', h); el.innerHTML = html; };
+  set($('axis'), HEAD, ax); set($('chart'), H, bg + bars + deps);
+}
+$('chart').onclick = (e) => { const id = e.target.dataset?.id; if (id) editTask(id); };
+function zoom(k) { fit = false; const s = $('scroll'), at = (s.scrollLeft + roomW() / 2) / dayW; dayW = Math.max(2, Math.min(60, dayW * k)); drawChart(sumCache); s.scrollLeft = at * dayW - roomW() / 2; }
+$('zin').onclick = () => zoom(1.25); $('zout').onclick = () => zoom(0.8);
+$('zfit').onclick = () => { fit = true; drawChart(sumCache); $('scroll').scrollLeft = 0; };
+$('links').onclick = () => { showLinks = !showLinks; $('links').setAttribute('aria-pressed', showLinks); drawChart(sumCache); };
+$('scroll').addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); zoom(e.deltaY < 0 ? 1.12 : 0.89); } }, { passive: false });
+addEventListener('resize', () => { if (P) drawChart(sumCache); });
+
+/* ---------- 前置工作列表 ---------- */
+let D = null; // {t 草稿, isNew, at, blocked}
+const draftTasks = () => { if (!D.isNew) return P.tasks.map((x) => (x.id === D.t.id ? D.t : x)); const a = [...P.tasks]; a.splice(D.at, 0, D.t); return a; };
+const draftR = () => E.schedule(draftTasks()).get(D.t.id);
+function editTask(id, at) {
+  const src = id && P.tasks.find((t) => t.id === id);
+  D = src ? { t: structuredClone(src), isNew: false, at: P.tasks.indexOf(src) } : { t: { id: uid(), name: '', start: null, end: null, duration: null, preds: [] }, isNew: true, at: at ?? P.tasks.length };
+  D.blocked = E.dependents(P.tasks, D.t.id); D.err = null;
+  $('dlg-no').textContent = `序号 ${D.at + 1}`; $('f-name').value = D.t.name; $('f-name').classList.remove('bad');
+  $('f-find').value = ''; $('f-find').hidden = P.tasks.length < 9;
+  $('dlg-next').hidden = !D.isNew;
+  drawPreds(); syncDlg();
+  if (!$('dlg').open) $('dlg').showModal();
+  $('preds').scrollTop = 0; $('f-name').focus();
+}
+function drawPreds() {
+  const q = $('f-find').value.trim(), box = $('preds'), others = P.tasks.map((t, i) => ({ t, i })).filter(({ t }) => t.id !== D.t.id);
+  const hit = others.filter(({ t }) => !q || t.name.includes(q));
+  if (!hit.length) { box.innerHTML = `<p class="none">${others.length ? '没有找到这个名字的工序' : '还没有别的工序。这是第一道，直接填开始日期就行。'}</p>`; return; }
+  const names = { FS: 'FS 完成后开始', SS: 'SS 同时开始', FF: 'FF 同时结束' };
+  box.innerHTML = hit.map(({ t, i }) => {
+    const p = D.t.preds.find((x) => x.id === t.id), off = D.blocked.has(t.id), r = sch.get(t.id), dis = p ? '' : 'disabled';
+    const when = off ? '它依赖本工序，不能当前置' : r.s != null && r.e != null ? `${E.toISO(r.s).slice(5)} ~ ${E.toISO(r.e).slice(5)}` : '未填日期';
+    return `<div class="p ${p ? 'on' : ''} ${off ? 'off' : ''}" data-id="${esc(t.id)}"><input type="checkbox" aria-label="${esc(t.name)}" ${p ? 'checked' : ''} ${off ? 'disabled' : ''}><span>${i + 1}</span><span class="pn">${esc(t.name)}<small>${when}</small></span><select aria-label="关系" ${dis}>${E.TYPES.map((k) => `<option value="${k}" ${p && p.type === k ? 'selected' : ''}>${names[k]}</option>`).join('')}</select><span class="lag"><input aria-label="间隔天数" ${dis} value="${p ? p.lag : 0}">天</span></div>`;
+  }).join('');
+}
+function syncDlg() {
+  const r = draftR(), msg = $('dlg-msg');
+  setVal($('f-dur'), r.d ? String(r.d) : ''); setVal($('f-start'), E.toISO(r.s)); setVal($('f-end'), E.toISO(r.e));
+  $('f-start').disabled = r.auto; $('f-end').disabled = r.auto && (r.s == null || (r.driver && r.driver.type === 'FF'));
+  let m = '结束日期和持续时间填一个就行，另一个自动算。';
+  if (r.waiting) m = WAIT[r.waiting] + '。';
+  else if (r.auto && r.driver) { const i = P.tasks.findIndex((t) => t.id === r.driver.id); m = `开始日期已按前置自动算出${D.t.preds.length > 1 ? `，由第 ${i + 1} 道“${P.tasks[i].name}”决定` : ''}。`; }
+  msg.textContent = D.err || m; msg.className = D.err ? 'err' : '';
+}
+function dlgField(f, inp) {
+  const { v, err } = parseField(f, inp.value, draftR());
+  D.err = err || E.setField(D.t, f, v, draftR());
+  if (D.err) { const e = D.err; syncDlg(); D.err = e; } else syncDlg();
+}
+for (const [id, f] of [['f-dur', 'duration'], ['f-start', 'start'], ['f-end', 'end']]) {
+  $(id).onchange = (e) => dlgField(f, e.target);
+  const b = $(id).parentElement.querySelector('button');
+  if (b) b.onclick = (e) => { e.preventDefault(); const r = draftR(); pick($(id), f === 'start' ? r.s : r.e ?? r.s, (v) => { $(id).value = E.toISO(v); dlgField(f, $(id)); }); };
+}
+$('f-name').oninput = () => { D.t.name = $('f-name').value; $('f-name').classList.remove('bad'); };
+$('f-find').oninput = drawPreds;
+function togglePred(row, on) {
+  const id = row.dataset.id, before = draftR();
+  D.t.preds = D.t.preds.filter((p) => p.id !== id);
+  if (on) D.t.preds.push({ id, type: row.querySelector('select').value, lag: 0 });
+  else if (!D.t.preds.length && before.s != null) D.t.start = before.s;
+  if (on) D.t.end = null;
+  row.classList.toggle('on', on); row.querySelector('[type=checkbox]').checked = on;
+  row.querySelector('select').disabled = !on; const l = row.querySelector('.lag input'); l.disabled = !on; l.value = '0';
+  D.err = null; syncDlg();
+}
+$('preds').addEventListener('click', (e) => {
+  const row = e.target.closest('.p'); if (!row || row.classList.contains('off')) return;
+  if (e.target.type === 'checkbox') return togglePred(row, e.target.checked);
+  if (e.target.closest('select,.lag') && row.classList.contains('on')) return;
+  togglePred(row, !row.classList.contains('on'));
+});
+$('preds').addEventListener('change', (e) => {
+  const row = e.target.closest('.p'), p = row && D.t.preds.find((x) => x.id === row.dataset.id); if (!p) return;
+  D.err = null;
+  if (e.target.tagName === 'SELECT') p.type = e.target.value;
+  else if (e.target.closest('.lag')) {
+    const s = e.target.value.trim().replace(/^[−－]/, '-') || '0';
+    if (/^[+-]?\d{1,3}$/.test(s)) p.lag = parseInt(s, 10); else D.err = '间隔天数请填整数，最多 3 位';
+    e.target.value = p.lag;
+  } else return;
+  const er = D.err; syncDlg(); D.err = er;
+});
+$('preds').addEventListener('focusin', (e) => { if (e.target.closest('.lag input')) e.target.select(); });
+$('dlg').addEventListener('focusin', (e) => { if (D && e.target.matches('input,select')) D.err = null; });
+function saveDlg() {
+  const a = document.activeElement?.matches('#dlg input') ? document.activeElement : null;
+  a?.blur();
+  if (D.err) { D.err = null; a?.focus(); return false; } // 刚输入的内容有错：提示已显示，先不保存
+  const name = D.t.name.trim();
+  if (!name) { $('f-name').classList.add('bad'); $('f-name').focus(); D.err = '请先填施工工序名称'; syncDlg(); D.err = null; return false; }
+  D.t.name = name;
+  change(() => { P.tasks = draftTasks(); });
+  return true;
+}
+$('dlg').querySelector('form').onsubmit = (e) => { e.preventDefault(); if (saveDlg()) $('dlg').close(); };
+$('dlg-next').onclick = () => { const at = D.at + 1; if (saveDlg()) editTask(null, at); };
+$('dlg-x').onclick = $('dlg-cancel').onclick = () => $('dlg').close();
+
+/* ---------- 导出 ---------- */
+function sheet() {
+  const sum = E.summary(P.tasks, sch);
+  return { title: /横道图|进度/.test(P.name) ? P.name : P.name + '施工进度横道图', s: sum.s, e: sum.days ? sum.e : null,
+    rows: P.tasks.map((t) => { const r = sch.get(t.id); return { name: t.name, s: r.s, e: r.e, d: r.d, links: t.preds.map((p) => ({ row: P.tasks.findIndex((x) => x.id === p.id), type: p.type, lag: p.lag })) }; }) };
+}
+async function doExport(fn) { const f = await tryDo(fn); if (f) toast('导出好了', { act: '打开所在文件夹', fn: () => tryDo(() => api.reveal(f)) }); }
+const pdf = (paper) => { const s = sheet(); return doExport(() => api.exportPdf(s.title, buildPrintHTML({ ...s, paper }))); };
+$('export').onclick = () => {
+  const off = !P.tasks.length;
+  menu($('export'), [
+    { label: 'Excel 表格', note: '改日期或工期，后面的工序和横道跟着变', off, fn: () => doExport(() => api.exportExcel(sheet())) },
+    { label: 'PDF，A3 横向', off, fn: () => pdf('A3') }, { label: 'PDF，A4 横向', off, fn: () => pdf('A4') },
+    { label: '项目文件', note: '备份，或发给别人用本软件打开', fn: () => doExport(() => api.exportFile(E.serialize(P))) }
+  ]);
+};
+home();
