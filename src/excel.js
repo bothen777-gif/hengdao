@@ -1,7 +1,7 @@
 'use strict';
 // 导出的表是“活的”：结束日期是公式，横道是条件格式，在 Excel/WPS 里改开始日期或工期，横道会跟着变
 const ExcelJS = require('exceljs');
-const { timeline, colPos } = require('./engine');
+const { timeline, colPos, shade } = require('./engine');
 const DAY = 86400000;
 const FONT = '微软雅黑';
 const date = (n) => (n == null ? null : new Date(n * DAY));
@@ -11,7 +11,7 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params })
   wb.creator = '横道图';
   const ws = wb.addWorksheet('横道图', { views: [{ state: 'frozen', xSplit: 5, ySplit: 5, showGridLines: false }] });
   const days = s == null || e == null ? 0 : e - s + 1;
-  const cs = days ? timeline(rows.flatMap((r) => r.bars || (r.s != null && r.e != null ? [r] : [])), s, e) : [], col = (d) => 6 + colPos(cs, d), five = cs.some((c) => c.n > 1);
+  const cs = days ? timeline(rows.flatMap((r) => r.bars || (r.s != null && r.e != null ? [r] : [])), s, e) : [], col = (d) => 6 + colPos(cs, d), steps = [2, 5, 10].filter((n) => cs.some((c) => c.n === n));
   if (cs.length > 3000) throw new Error('时间太长，Excel 放不下这么多列');
   const lastCol = 5 + Math.max(cs.length, 1);
   const first = 6, per = rows.some((r) => r.bars) ? 2 : 1, last = 5 + Math.max(rows.length * per, 1); // 流水施工每个过程占两行，细线高低错开
@@ -44,7 +44,7 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params })
   cs.forEach((q, i) => {
     const d = date(q.d), c = 6 + i, next = i + 1 < cs.length ? date(cs[i + 1].d) : null;
     head(4, c, null); head(5, c, d, 'd');
-    if (q.n > 1) ws.getCell(5, c).fill = fill('FF0A544E');
+    if (q.n > 1) ws.getCell(5, c).fill = fill('FF' + shade(q.n).slice(1));
     Object.assign(ws.getCell(3, c), { value: date(q.d + q.n - 1), numFmt: ';;;' }); // 这一格的最后一天，给条件格式用，不显示
     if (!next || next.getUTCMonth() !== d.getUTCMonth()) {
       ws.getCell(4, from).value = c - from >= 3 ? `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月` : c > from ? `${d.getUTCMonth() + 1}月` : null;
@@ -52,7 +52,7 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params })
       from = c + 1;
     }
   });
-  if (five) Object.assign(ws.getCell(2, 6), { value: '深色表头每格为 5 天，写的是起始日', font: { name: FONT, size: 9, color: { argb: 'FF5B6B73' } }, alignment: { vertical: 'middle' } });
+  if (steps.length) Object.assign(ws.getCell(2, 6), { value: `深色表头一格是 ${steps.join('、')} 天${steps.length > 1 ? '（颜色越深天数越多）' : ''}，写的是每格的第一天`, font: { name: FONT, size: 9, color: { argb: 'FF5B6B73' } }, alignment: { vertical: 'middle' } });
   rows.forEach((r, i) => {
     const n = first + i * per;
     for (let q = 0; q < per; q++) ws.getRow(n + q).height = per === 2 ? 20 : 22;

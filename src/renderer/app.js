@@ -280,15 +280,15 @@ function drawAxis(sum, n, spans) {
       if (label) { ax += `<text x="${f(x + 6)}" y="19" font-size="13" font-weight="600" fill="#fff">${label}</text>`; labels.push([x, x + 10 + label.length * 9.5]); }
       if (i) { ax += `<path d="M${x} 0V${HEAD}" stroke="#5FA8A1"/>`; bg += `<path d="M${x} 0V${H}" stroke="#B9C7CC"/>`; }
     } else if (dayW >= 12) bg += `<path d="M${x} 0V${H}" stroke="#E3EAED"/>`;
-    if (five) { tint += `<rect x="${x}" y="28" width="${f(dayW + 0.5)}" height="28" fill="#0A544E"/>`; bg = `<rect x="${x}" width="${f(dayW + 0.5)}" height="${H}" fill="#EEF6F5"/>` + bg; }
+    if (five) { tint += `<rect data-n="${c.n}" x="${x}" y="28" width="${f(dayW + 0.5)}" height="28" fill="${E.shade(c.n)}"/>`; bg = `<rect x="${x}" width="${f(dayW + 0.5)}" height="${H}" fill="#EEF6F5"/>` + bg; }
     else if ((d.w === 0 || d.w === 6) && dayW >= 5) bg = `<rect x="${x}" width="${f(dayW)}" height="${H}" fill="#F3F7F8"/>` + bg;
     const mid = (i + 0.5) * dayW, daily = five || dayW >= 18 || dayW >= 14 || (d.d % 5 === 0 && d.d < 30);
     if (dayW >= 4 && daily && mid - lastNum >= (dayW >= 14 ? 13 : 20)) { lastNum = mid; ax += `<text x="${f(mid)}" y="46" font-size="${dayW >= 18 ? 12 : 10.5}" text-anchor="middle" fill="${!five && (d.w === 0 || d.w === 6) ? '#B5DDD8' : '#fff'}">${d.d}</text>`; }
   });
-  for (let i = 0; i < N; i++) if (cols[i].n > 1 && (i === 0 || cols[i - 1].n === 1)) {
-    let j = i; while (j < N && cols[j].n > 1) j++;
-    const w = 46, end = j * dayW;
-    for (let x = i * dayW + 4; x + w <= end; x += 4) if (!labels.some(([a, z]) => x < z + 6 && x + w > a - 6)) { ax += `<text x="${f(x)}" y="19" font-size="11.5" fill="#FFD9B0">每格5天</text>`; break; }
+  for (let i = 0; i < N; i++) if (cols[i].n > 1 && (i === 0 || cols[i - 1].n !== cols[i].n)) {
+    let j = i; while (j < N && cols[j].n === cols[i].n) j++;
+    const put = (t, w) => { for (let x = i * dayW + 4; x + w <= j * dayW; x += 4) if (!labels.some(([a, z]) => x < z + 6 && x + w > a - 6)) { ax += `<text x="${f(x)}" y="19" font-size="11.5" fill="#FFD9B0">${t}</text>`; labels.push([x, x + w]); return true; } };
+    put(`每格${cols[i].n}天`, cols[i].n > 9 ? 54 : 46) || put(`${cols[i].n}天`, cols[i].n > 9 ? 26 : 20);
   }
   for (let i = 1; i <= n + 1; i++) bg += `<path d="M0 ${i * ROW - 0.5}H${f(W)}" stroke="#DCE4E7"/>`;
   const set = (el, h, html) => { el.setAttribute('width', f(W)); el.setAttribute('height', h); el.innerHTML = html; };

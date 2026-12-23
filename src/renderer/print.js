@@ -23,7 +23,7 @@
     const days = s == null || e == null ? 0 : e - s + 1;
     const cw = W - M * 2 - left, cs = days ? E.timeline(rows.flatMap((r) => r.bars || (r.s != null && r.e != null ? [r] : [])), s, e) : [], dw = days ? cw / cs.length : 0, X = (d) => x0 + E.colPos(cs, d) * dw, x0 = M + left;
     const pages = Math.max(1, Math.ceil(rows.length / per));
-    const five = cs.some((c) => c.n > 1), mon = (i) => i === 0 || E.parts(cs[i].d).m !== E.parts(cs[i - 1].d).m;
+    const steps = [2, 5, 10].filter((n) => cs.some((c) => c.n === n)), mon = (i) => i === 0 || E.parts(cs[i].d).m !== E.parts(cs[i - 1].d).m;
     const f = (n) => +n.toFixed(3);
     const text = (x, y, t, size, o = '') => `<text x="${f(x)}" y="${f(y + size * 0.36)}" font-size="${f(size)}" ${o}>${esc(t)}</text>`;
     const C = 'text-anchor="middle"';
@@ -43,7 +43,7 @@
       let lastNum = -99;
       cs.forEach((q, i) => {
         const d = E.parts(q.d), dx = x0 + i * dw, big = q.n > 1;
-        if (big) g += `<rect x="${f(dx)}" y="${f(top + headH)}" width="${f(dw + 0.05)}" height="${f(headH)}" fill="#0A544E"/><rect x="${f(dx)}" y="${f(y1)}" width="${f(dw + 0.05)}" height="${f(yb - y1)}" fill="#EEF6F5"/>`;
+        if (big) g += `<rect x="${f(dx)}" y="${f(top + headH)}" width="${f(dw + 0.05)}" height="${f(headH)}" fill="${E.shade(q.n)}"/><rect x="${f(dx)}" y="${f(y1)}" width="${f(dw + 0.05)}" height="${f(yb - y1)}" fill="#EEF6F5"/>`;
         else if (d.w === 0 || d.w === 6) g += `<rect x="${f(dx)}" y="${f(y1)}" width="${f(dw)}" height="${f(yb - y1)}" fill="#F1F5F6"/>`;
         const sz = Math.max(1.9 * k, Math.min(2.7 * k, dw * 0.7)), mid = dx + dw / 2;
         if ((big || dw >= 2.6 * k || (d.d % 5 === 0 && d.d < 30)) && mid - lastNum >= sz * 1.4) { lastNum = mid; g += text(mid, top + headH * 1.5, d.d, sz, C + ' fill="#fff"'); }
@@ -78,7 +78,8 @@
         g += lines(M, y + rowH, W - M, y + rowH);
       });
       let lx = M;
-      if (five) { g += `<rect x="${M}" y="${f(H - M - 0.6 * k)}" width="${f(4 * k)}" height="${f(3 * k)}" fill="#0A544E"/>` + text(M + 5.5 * k, H - M + k, '深色表头每格为 5 天，写的是起始日', 3 * k, 'fill="#1B2B30"'); lx += 62 * k; }
+      for (const n of steps) { const t = `每格 ${n} 天`; g += `<rect x="${f(lx)}" y="${f(H - M - 0.6 * k)}" width="${f(4 * k)}" height="${f(3 * k)}" fill="${E.shade(n)}"/>` + text(lx + 5.5 * k, H - M + k, t, 3 * k, 'fill="#1B2B30"'); lx += (n > 9 ? 25 : 23) * k; }
+      if (steps.length) { g += text(lx, H - M + k, '（表头写的是每格的第一天）', 3 * k, 'fill="#5B6B73"'); lx += 46 * k; }
       for (const [n, col] of legend) {
         const w = 5.5 * k + width(n) * 3 * k + 4 * k;
         if (lx + w > W - M - 40 * k) break;

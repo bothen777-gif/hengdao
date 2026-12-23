@@ -142,9 +142,10 @@
     return { s, e, days: s != null && e != null ? e - s + 1 : null };
   }
 
-  // 时间轴的格子。只剩超过一个月的长工序在干的那一段，5 天并成一格，凑不满 5 天的零头仍一天一格；
-  // 只要有别的工序在干，或有工序开工、完工，就按天。横道两端因此总是落在格子边上。
-  const LONG = 30, STEP = 5;
+  // 时间轴的格子。工序不超过 10 天按天，超过 10 天 2 天一格，超过 30 天 5 天一格，超过 100 天 10 天一格；凑不满一格的零头按天。
+  // 几道工序同时在干时按其中最短的那道分格；有工序开工、完工的地方断开，横道两端因此总是落在格子边上。
+  const stepOf = (days) => (days > 100 ? 10 : days > 30 ? 5 : days > 10 ? 2 : 1);
+  const shade = (n) => ({ 2: '#0C635C', 5: '#0A504A', 10: '#063A35' }[n]); // 表头底色，一格天数越多越深
   function timeline(spans, from, to) {
     const cuts = new Set([from, to + 1]);
     for (const b of spans) for (const c of [b.s, b.e + 1]) if (c > from && c <= to) cuts.add(c);
@@ -152,7 +153,8 @@
     for (let i = 0; i + 1 < at.length; i++) {
       const a = at[i], z = at[i + 1], on = spans.filter((b) => b.s <= a && b.e >= z - 1);
       let d = a;
-      if (z - a >= STEP * 2 && on.length && on.every((b) => b.e - b.s + 1 > LONG)) for (; d + STEP <= z; d += STEP) cols.push({ d, n: STEP });
+      const n = on.length ? Math.min(...on.map((b) => stepOf(b.e - b.s + 1))) : 1;
+      if (n > 1) for (; d + n <= z; d += n) cols.push({ d, n });
       for (; d < z; d++) cols.push({ d, n: 1 });
     }
     return cols;
@@ -204,5 +206,5 @@
       tasks: p.tasks.map((t) => ({ id: t.id, name: t.name, start: toISO(t.start) || null, end: toISO(t.end) || null, duration: t.duration || null, preds: t.preds })) };
   }
 
-  return { DAY, TYPES, MAX_DURATION, ymd, parts, toISO, today, parseDate, timeline, colPos, schedule, dependents, setField, removeTask, summary, predText, normalize, serialize };
+  return { DAY, TYPES, MAX_DURATION, ymd, parts, toISO, today, parseDate, timeline, colPos, shade, schedule, dependents, setField, removeTask, summary, predText, normalize, serialize };
 });

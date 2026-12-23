@@ -80,6 +80,8 @@ const S = [['土方开挖','6-1','6-3',3],['基础处理','6-2','6-4',3],['基�
     await w.click(i < 3 ? '#dlg-next' : '#dlg-ok');
   }
   assert.equal(await w.textContent('#st-d'), '112 天'); assert.equal(await val(4, 'end'), '2027-04-17'); assert.match(await w.textContent('#axis'), /每格5天/); assert.ok(await w.evaluate(() => document.getElementById('scroll').scrollWidth <= document.getElementById('scroll').clientWidth + 1)); await w.evaluate(() => { document.activeElement.blur(); document.getElementById('toast').hidden = true; }); await shot('18-long');
+  for (const [i, d, n] of [[3, 124, 10], [4, 13, 2]]) { await w.fill(`.r:nth-child(${i}) [data-f=duration]`, String(d)); await w.keyboard.press('Enter'); assert.ok(await w.locator(`#axis rect[data-n="${n}"]`).count(), n + ' 天一格'); }
+  await w.click('.ghost .nm'); await w.fill('#f-name', '主体结构'); await w.fill('#f-dur', '45'); await w.click('#preds .p:nth-child(4)'); await w.click('#dlg-ok'); await w.evaluate(() => document.activeElement.blur()); await shot('19-steps');
   for (const k of [1, 2]) { await w.click('#export'); await w.click(`#menu button:nth-child(${k})`); await w.waitForSelector('#toast button'); await w.evaluate(() => { document.getElementById('toast').hidden = true; }); }
   await w.click('#back'); await w.waitForSelector('.go'); assert.equal(await w.isVisible('#lic-btn'), false); assert.equal(await w.isVisible('#lic'), false); // 试用期内没有任何提示
   await app.close();
