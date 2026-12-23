@@ -99,9 +99,14 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params })
     w2.pageSetup = { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
   }
   if (days && rows.length && !params) {
+    rows.forEach((r, i) => { // 单独改过颜色的横道
+      if (!r.color) return;
+      const n = first + i, c = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + r.color.slice(1) }, bgColor: { argb: 'FF' + r.color.slice(1) } };
+      ws.addConditionalFormatting({ ref: `F${n}:${ws.getColumn(lastCol).letter}${n}`, rules: [{ type: 'expression', priority: 1, stopIfTrue: true, formulae: [`AND($C${n}<>"",$D${n}<>"",F$3>=$C${n},F$5<=$D${n})`], style: { fill: c } }] });
+    });
     ws.addConditionalFormatting({
       ref: `F${first}:${ws.getColumn(lastCol).letter}${last}`,
-      rules: [{ type: 'expression', priority: 1, formulae: [`AND($C${first}<>"",$D${first}<>"",F$3>=$C${first},F$5<=$D${first})`],
+      rules: [{ type: 'expression', priority: 2, formulae: [`AND($C${first}<>"",$D${first}<>"",F$3>=$C${first},F$5<=$D${first})`],
         style: { fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2850B8' }, bgColor: { argb: 'FF2850B8' } } } }]
     });
   }

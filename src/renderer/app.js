@@ -263,6 +263,9 @@ const roomW = () => Math.max(200, $('scroll').clientWidth - 520);
 // 横道的玻璃质感：上亮下深，顶上一道高光
 const GLASS = '<defs><linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6F97F2"/><stop offset=".45" stop-color="#2C56C2"/><stop offset=".55" stop-color="#1E40A0"/><stop offset="1" stop-color="#2B4FB3"/></linearGradient></defs>';
 function drawAxis(sum, n, spans) {
+  // 先把旧图收起来再量窗口，否则旧图撑出的滚动条会让新图一直多出一截
+  const box = $('scroll'), left = box.scrollLeft, top = box.scrollTop;
+  for (const el of [$('axis'), $('chart')]) { el.setAttribute('width', 0); el.setAttribute('height', 0); }
   const has = sum.days != null, start = (has ? sum.s : sum.s ?? E.today()) - 1, cols = E.timeline(spans, start, has ? sum.e + 1 : start + 2), need = cols.length, room = roomW();
   if (fit) dayW = Math.max(2, Math.min(60, room / need));
   else if (auto) dayW = Math.max(12, Math.min(26, room / need)); // 打开时尽量让整张图在窗口里看全
@@ -292,7 +295,7 @@ function drawAxis(sum, n, spans) {
   }
   for (let i = 1; i <= n + 1; i++) bg += `<path d="M0 ${i * ROW - 0.5}H${f(W)}" stroke="#DCE4E7"/>`;
   const set = (el, h, html) => { el.setAttribute('width', f(W)); el.setAttribute('height', h); el.innerHTML = html; };
-  return { X, f, show: (html) => { set($('axis'), HEAD, tint + ax); set($('chart'), H, bg + html); keepLabels(); } };
+  return { X, f, show: (html) => { set($('axis'), HEAD, tint + ax); set($('chart'), H, bg + html); box.scrollLeft = left; box.scrollTop = top; keepLabels(); } };
 }
 // 横道有一截在窗口外时，天数挪到看得见的那一截上
 function keepLabels() {
@@ -311,7 +314,8 @@ function drawChart(sum) {
   P.tasks.forEach((t, i) => {
     const r = sch.get(t.id); if (r.s == null || r.e == null) return;
     const x = f(X(r.s)), w = f(X(r.e + 1) - X(r.s)), y = i * ROW + 24;
-    bars += `<rect class="bar" data-id="${esc(t.id)}" x="${x}" y="${y}" width="${w}" height="8" rx="${Math.min(3, w / 3)}"><title>${esc(t.name)}\n${E.toISO(r.s)} ~ ${E.toISO(r.e)}，${r.d} 天</title></rect><rect class="shine" x="${f(x + 1.5)}" y="${y + 1}" width="${f(Math.max(0, w - 3))}" height="2.2" rx="1.1"/>`;
+    const rx = Math.min(3, w / 3), box = `x="${x}" y="${y}" width="${w}" height="8" rx="${rx}"`;
+    bars += `<g data-id="${esc(t.id)}"><title>${esc(t.name)}\n${E.toISO(r.s)} ~ ${E.toISO(r.e)}，${r.d} 天\n右键可以改颜色</title><rect x="${x}" y="${y - 18}" width="${w}" height="32" fill="transparent"/><rect class="bar" ${box}${t.color ? ` style="fill:${t.color}"` : ''}/>${t.color ? `<rect ${box} fill="url(#gloss)"/>` : ''}<rect class="shine" x="${f(x + 1.5)}" y="${y + 1}" width="${f(Math.max(0, w - 3))}" height="2.2" rx="1.1"/></g>`;
     if (dayW >= 4) bars += `<text data-x="${x}" data-w="${w}" x="${f(x + w / 2)}" y="${y - 5}" font-size="12" font-weight="600" text-anchor="middle" fill="#12302E">${r.d}天</text>`;
     if (showLinks) for (const p of t.preds) {
       const q = sch.get(p.id), j = idx.get(p.id); if (!q || q.s == null || q.e == null) continue;
@@ -326,9 +330,9 @@ function drawChart(sum) {
       deps += `<path class="dep" d="${path}"/><path class="tip" d="M${f(ex)} ${y2}l${o} -4v8z"/>`;
     }
   });
-  show(GLASS + bars + deps);
+  show(GLASS + GLOSS + bars + deps);
 }
-$('chart').onclick = (e) => { const id = e.target.dataset?.id; if (id) editTask(id); };
+$('chart').onclick = (e) => { const id = e.target.closest('g[data-id]')?.dataset.id; if (id) editTask(id); };
 function zoom(k) { fit = auto = false; const s = $('scroll'), at = (s.scrollLeft + roomW() / 2) / dayW; dayW = Math.max(2, Math.min(60, dayW * k)); drawChart(sumCache); s.scrollLeft = at * dayW - roomW() / 2; }
 $('zin').onclick = () => zoom(1.25); $('zout').onclick = () => zoom(0.8);
 $('zfit').onclick = () => { fit = true; drawChart(sumCache); $('scroll').scrollLeft = 0; };
@@ -433,7 +437,7 @@ function sheet() {
   if (P.kind === 'flow') return flowSheet();
   const sum = E.summary(P.tasks, sch);
   return { title: /横道图|进度/.test(P.name) ? P.name : P.name + '施工进度横道图', s: sum.s, e: sum.days ? sum.e : null,
-    rows: P.tasks.map((t) => { const r = sch.get(t.id); return { name: t.name, s: r.s, e: r.e, d: r.d, links: t.preds.map((p) => ({ row: P.tasks.findIndex((x) => x.id === p.id), type: p.type, lag: p.lag })) }; }) };
+    rows: P.tasks.map((t) => { const r = sch.get(t.id); return { name: t.name, s: r.s, e: r.e, d: r.d, color: t.color, links: t.preds.map((p) => ({ row: P.tasks.findIndex((x) => x.id === p.id), type: p.type, lag: p.lag })) }; }) };
 }
 async function doExport(fn) { if (locked()) return; const f = await tryDo(fn); if (f) toast('导出好了', { act: '打开所在文件夹', fn: () => tryDo(() => api.reveal(f)) }); }
 const pdf = (paper) => { const s = sheet(); return doExport(() => api.exportPdf(s.title, buildPrintHTML({ ...s, paper }))); };

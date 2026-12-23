@@ -63,6 +63,8 @@
   // 每个施工段（楼）一种颜色，前四种是常用的黄、绿、红、蓝；超过 8 个循环使用，横道上始终标名称
   const COLORS = ['#E3A600', '#16A34A', '#DC2626', '#2563EB', '#9333EA', '#0D9488', '#DB2777', '#78716C'];
   const color = (j) => COLORS[j % COLORS.length];
+  const isColor = (c) => /^#[0-9a-f]{6}$/i.test(c);
+  const colorOf = (flow, j) => (flow.colors && flow.colors[j]) || color(j); // 用户改过的优先
   // 接着前面的叫法起名：A楼、B楼 → C楼；1段、2段 → 3段；1#楼 → 2#楼
   function nextName(names) {
     const last = names[names.length - 1] || '', n = names.length;
@@ -109,6 +111,7 @@
     const names = (flow.names || []).slice(0, m);
     while (names.length < m) names.push(nextName(names));
     flow.names = names;
+    if (flow.colors) flow.colors = Array.from({ length: m }, (_, j) => flow.colors[j] || null);
     for (const p of flow.procs) {
       const u = p.t.every((v) => v != null) && uniform(p.t);
       p.t = Array.from({ length: m }, (_, j) => (j < p.t.length ? p.t[j] : u ? p.t[0] : null));
@@ -122,8 +125,9 @@
     const flow = { start: parseDate(src.start) ?? today, segs, names: Array.from({ length: segs }, (_, j) => String((Array.isArray(src.names) && src.names[j]) || j + 1 + '段').slice(0, 12)), mode: src.mode === 'multi' ? 'multi' : 'single',
       procs: (Array.isArray(src.procs) ? src.procs : []).slice(0, 300).map((p, i) => ({ id: 'p' + i + '_' + String((p && p.id) || '').slice(-8), name: String((p && p.name) || '').slice(0, 100),
         t: Array.from({ length: segs }, (_, j) => int(p && Array.isArray(p.t) ? p.t[j] : null, 0, 999, null)), gap: int(p && p.gap, -999, 999, 0) })) };
+    if (Array.isArray(src.colors) && src.colors.slice(0, segs).some(isColor)) flow.colors = Array.from({ length: segs }, (_, j) => (isColor(src.colors[j]) ? src.colors[j] : null));
     if (!Array.isArray(src.names)) applyTitle(flow, title); // 旧版项目没有段名
     return flow;
   }
-  return { MAX_SEG, color, nextName, buildings, applyTitle, compute, step, setSegs, normalize };
+  return { MAX_SEG, color, colorOf, isColor, nextName, buildings, applyTitle, compute, step, setSegs, normalize };
 });

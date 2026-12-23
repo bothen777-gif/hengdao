@@ -190,6 +190,7 @@
         id, name: String((t && t.name) || '').slice(0, 100),
         start: parseDate(t && t.start), end: parseDate(t && t.end),
         duration: d && d > 0 && d <= MAX_DURATION ? d : null,
+        ...(t && Flow.isColor(t.color) ? { color: t.color } : {}),
         preds: Array.isArray(t && t.preds) ? t.preds.filter((p) => p && typeof p === 'object').map((p) => ({
           id: String(p.id), type: TYPES.includes(p.type) ? p.type : 'FS',
           lag: Math.max(-999, Math.min(999, num(p.lag) || 0))
@@ -203,7 +204,7 @@
   function serialize(p) {
     return { format: 'hengdao', version: 1, name: p.name, kind: p.kind || 'gantt',
       ...(p.kind === 'flow' ? { flow: { ...p.flow, start: toISO(p.flow.start) } } : {}),
-      tasks: p.tasks.map((t) => ({ id: t.id, name: t.name, start: toISO(t.start) || null, end: toISO(t.end) || null, duration: t.duration || null, preds: t.preds })) };
+      tasks: p.tasks.map((t) => ({ id: t.id, name: t.name, start: toISO(t.start) || null, end: toISO(t.end) || null, duration: t.duration || null, ...(t.color ? { color: t.color } : {}), preds: t.preds })) };
   }
 
   return { DAY, TYPES, MAX_DURATION, ymd, parts, toISO, today, parseDate, timeline, colPos, shade, schedule, dependents, setField, removeTask, summary, predText, normalize, serialize };

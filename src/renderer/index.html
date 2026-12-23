@@ -104,9 +104,16 @@
   <p id="lic-e" role="alert"></p>
   <footer><button type="button" class="btn" id="lic-no">先看看项目</button><button type="submit" class="btn primary" id="lic-ok">激活</button></footer>
 </form></dialog>
+<div id="pal" role="dialog" aria-labelledby="pal-t" hidden>
+  <h3 id="pal-t"></h3>
+  <div id="pal-sw"></div>
+  <div id="pal-sv"><i id="pal-dot"></i></div>
+  <input type="range" id="pal-h" min="0" max="359" aria-label="色相">
+  <div class="row"><i id="pal-now"></i><input id="pal-x" maxlength="7" autocomplete="off" spellcheck="false" aria-label="颜色代码"><button class="btn" id="pal-def">恢复默认</button><button class="btn primary" id="pal-ok">完成</button></div>
+</div>
 <div id="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <input type="date" id="picker" tabindex="-1" aria-hidden="true">
-<script src="../flow.js"></script><script src="../engine.js"></script><script src="print.js"></script><script src="app.js"></script><script src="flow-ui.js"></script>
+<script src="../flow.js"></script><script src="../engine.js"></script><script src="print.js"></script><script src="app.js"></script><script src="color.js"></script><script src="flow-ui.js"></script>
 </body>
 </html>

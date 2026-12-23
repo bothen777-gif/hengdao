@@ -22,10 +22,10 @@ function renderFlow() {
   if (key !== flowKey || !t.rows.length) {
     const had = document.activeElement?.dataset?.w; flowKey = key;
     const seg = Array.from({ length: fl.segs }, (_, j) => j);
-    t.innerHTML = `<thead><tr><th class="n">序号</th><th class="nm2">施工过程</th>${seg.map((j) => `<th class="sg" style="--c:${Flow.color(j)}"><input data-w="seg:${j}" maxlength="12" autocomplete="off" title="点一下可以改名称" aria-label="第 ${j + 1} 个施工段名称"></th>`).join('')}<th title="本过程和下一个过程之间。正数是技术或组织间歇，负数是搭接">间隔<small>负数为搭接</small></th><th title="和下一个过程开工的间隔，自动计算">流水步距</th><th>专业队</th></tr></thead><tbody>${fl.procs.map((p, i) => `<tr data-id="${esc(p.id)}"><td class="n"><button class="no" aria-label="行操作" title="行操作"><i>${i + 1}</i>${icon('more')}</button></td><td class="nm2"><input data-w="${esc(p.id)}:name" maxlength="100" autocomplete="off" aria-label="施工过程名称" placeholder="填名称，如 绑钢筋"></td>${seg.map((j) => `<td><input data-w="${esc(p.id)}:${j}" inputmode="numeric" autocomplete="off" aria-label="第 ${j + 1} 个施工段的流水节拍"></td>`).join('')}<td><input data-w="${esc(p.id)}:gap" autocomplete="off" aria-label="间隔天数"></td><td class="out"></td><td class="out"></td></tr>`).join('')}</tbody><tfoot><tr class="add"><td colspan="${fl.segs + 5}"><button class="addp">${icon('plus')}添加施工过程</button></td></tr></tfoot>`;
+    t.innerHTML = `<thead><tr><th class="n">序号</th><th class="nm2">施工过程</th>${seg.map((j) => `<th class="sg"><input data-w="seg:${j}" maxlength="12" autocomplete="off" title="点一下改名称，右键改颜色" aria-label="第 ${j + 1} 个施工段名称"></th>`).join('')}<th title="本过程和下一个过程之间。正数是技术或组织间歇，负数是搭接">间隔<small>负数为搭接</small></th><th title="和下一个过程开工的间隔，自动计算">流水步距</th><th>专业队</th></tr></thead><tbody>${fl.procs.map((p, i) => `<tr data-id="${esc(p.id)}"><td class="n"><button class="no" aria-label="行操作" title="行操作"><i>${i + 1}</i>${icon('more')}</button></td><td class="nm2"><input data-w="${esc(p.id)}:name" maxlength="100" autocomplete="off" aria-label="施工过程名称" placeholder="填名称，如 绑钢筋"></td>${seg.map((j) => `<td><input data-w="${esc(p.id)}:${j}" inputmode="numeric" autocomplete="off" aria-label="第 ${j + 1} 个施工段的流水节拍"></td>`).join('')}<td><input data-w="${esc(p.id)}:gap" autocomplete="off" aria-label="间隔天数"></td><td class="out"></td><td class="out"></td></tr>`).join('')}</tbody><tfoot><tr class="add"><td colspan="${fl.segs + 5}"><button class="addp">${icon('plus')}添加施工过程</button></td></tr></tfoot>`;
     if (had) t.querySelector(`[data-w="${CSS.escape(had)}"]`)?.focus();
   }
-  t.tHead.querySelectorAll('input').forEach((x, j) => setVal(x, fl.names[j]));
+  t.tHead.querySelectorAll('input').forEach((x, j) => { setVal(x, fl.names[j]); x.parentElement.style.setProperty('--c', Flow.colorOf(fl, j)); });
   fl.procs.forEach((p, i) => {
     const tr = t.tBodies[0].rows[i], ins = tr.querySelectorAll('input'), out = tr.querySelectorAll('.out'), last = i === fl.procs.length - 1;
     setVal(ins[0], p.name);
@@ -45,7 +45,7 @@ function drawFlow(sum) {
     const y = i * ROW;
     r.bars.forEach((b, n) => {
       const len = (q) => (q ? at(q.e + 1) - at(q.s) : 1e4), x = f(at(b.s)), w = f(len(b)), ly = y + (n % 2 ? 51 : 23), name = P.flow.names[b.seg - 1];
-      h += `<g class="seg"><title>${esc(r.name)}，${esc(name)}\n${E.toISO(P.flow.start + b.s)} ~ ${E.toISO(P.flow.start + b.e)}，${b.e - b.s + 1} 天</title><rect x="${x}" y="${ly - 17}" width="${w}" height="25" fill="transparent"/><rect class="ln" x="${x}" y="${ly}" width="${w}" height="8" rx="${Math.min(3, w / 3)}" fill="${Flow.color(b.seg - 1)}"/><rect x="${x}" y="${ly}" width="${w}" height="8" rx="${Math.min(3, w / 3)}" fill="url(#gloss)"/><rect class="shine" x="${f(x + 1.5)}" y="${ly + 1}" width="${f(Math.max(0, w - 3))}" height="2.2" rx="1.1"/></g>`;
+      h += `<g class="seg" data-seg="${b.seg - 1}"><title>${esc(r.name)}，${esc(name)}\n${E.toISO(P.flow.start + b.s)} ~ ${E.toISO(P.flow.start + b.e)}，${b.e - b.s + 1} 天\n右键可以改${esc(name)}的颜色</title><rect x="${x}" y="${ly - 17}" width="${w}" height="25" fill="transparent"/><rect class="ln" x="${x}" y="${ly}" width="${w}" height="8" rx="${Math.min(3, w / 3)}" fill="${Flow.colorOf(P.flow, b.seg - 1)}"/><rect x="${x}" y="${ly}" width="${w}" height="8" rx="${Math.min(3, w / 3)}" fill="url(#gloss)"/><rect class="shine" x="${f(x + 1.5)}" y="${ly + 1}" width="${f(Math.max(0, w - 3))}" height="2.2" rx="1.1"/></g>`;
       const lab = segLabel(name, (w + Math.min(len(r.bars[n - 1]), len(r.bars[n + 1])) - 4) / 12); // 相邻段在另一层，字可以略宽出去
       if (lab) h += `<text x="${f(x + w / 2)}" y="${ly - 5}" font-size="12" font-weight="600" text-anchor="middle" fill="#12302E">${esc(lab)}</text>`;
     });
@@ -105,8 +105,8 @@ for (const id of ['w-start', 'w-segs']) $(id).onkeydown = (e) => { if (e.key ===
 $('w-mode').onchange = (e) => change(() => { P.flow.mode = e.target.value; });
 function flowSheet() {
   const fl = P.flow, r = flowCalc, sum = flowSummary(fl), b = fl.start, seg = fl.names;
-  return { title: /流水|进度/.test(P.name) ? P.name : P.name + '流水施工进度图', s: sum.s, e: sum.e, nameHead: '施工过程', legend: fl.names.map((n, j) => [n, Flow.color(j)]),
-    rows: r.rows.map((x) => ({ name: x.name, s: b + x.s, e: b + x.e, d: x.e - x.s + 1, k: x.k, gap: x.gap, from: x.from == null ? null : b + x.from, bars: x.bars.map((q) => ({ s: b + q.s, e: b + q.e, label: fl.names[q.seg - 1], color: Flow.color(q.seg - 1) })) })),
+  return { title: /流水|进度/.test(P.name) ? P.name : P.name + '流水施工进度图', s: sum.s, e: sum.e, nameHead: '施工过程', legend: fl.names.map((n, j) => [n, Flow.colorOf(fl, j)]),
+    rows: r.rows.map((x) => ({ name: x.name, s: b + x.s, e: b + x.e, d: x.e - x.s + 1, k: x.k, gap: x.gap, from: x.from == null ? null : b + x.from, bars: x.bars.map((q) => ({ s: b + q.s, e: b + q.e, label: fl.names[q.seg - 1], color: Flow.colorOf(fl, q.seg - 1) })) })),
     params: { notes: [`组织方式：${r.type}`, `总工期：${r.terms || r.total + ' 天'}`], head: ['序号', '施工过程', ...seg, '间隔', '流水步距', '专业队'],
       body: fl.procs.map((p, i) => [i + 1, p.name, ...p.t, i < fl.procs.length - 1 ? p.gap || 0 : null, r.K[i], r.teams[i]]) } };
 }

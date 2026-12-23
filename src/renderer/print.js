@@ -74,7 +74,7 @@
             g += lines(a, c + 1.2 * k, z, c + 1.2 * k, '#EA580C', 0.25) + lines(a, c + 0.2 * k, a, c + 2.2 * k, '#EA580C', 0.25);
             if (width(lab) * fs < z - a - 0.5) g += text((a + z) / 2, c - 0.9 * k, lab, fs, C + ' fill="#B93F06"');
           }
-        } else if (r.s != null && r.e != null) g += `<rect x="${f(X(r.s))}" y="${f(y + rowH * 0.6)}" width="${f(X(r.e + 1) - X(r.s))}" height="${f(1.6 * k)}" rx="${f(Math.min(0.5 * k, dw / 3))}" fill="#2850B8"/>` + (dw >= 0.75 * k ? text((X(r.s) + X(r.e + 1)) / 2, y + rowH * 0.35, r.d + '天', 2.7 * k, C + ' font-weight="600" fill="#12302E"') : '');
+        } else if (r.s != null && r.e != null) g += `<rect x="${f(X(r.s))}" y="${f(y + rowH * 0.6)}" width="${f(X(r.e + 1) - X(r.s))}" height="${f(1.6 * k)}" rx="${f(Math.min(0.5 * k, dw / 3))}" fill="${r.color || '#2850B8'}"/>` + (dw >= 0.75 * k ? text((X(r.s) + X(r.e + 1)) / 2, y + rowH * 0.35, r.d + '天', 2.7 * k, C + ' font-weight="600" fill="#12302E"') : '');
         g += lines(M, y + rowH, W - M, y + rowH);
       });
       let lx = M;

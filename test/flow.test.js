@@ -36,6 +36,11 @@ test('从项目名认楼号', () => {
   const old = (t, names) => E.normalize({ kind: 'flow', name: '万科1号2号4号楼', tasks: [], flow: { segs: 4, names, procs: [{ name: '绑钢筋', t }] } }).flow;
   assert.deepEqual(old([null, null, null, null]).names, ['1号楼', '2号楼', '4号楼']); assert.equal(old([1, 2, 3, 4]).segs, 4); assert.deepEqual(old([null, null, null, null], ['甲', '乙', '丙', '丁']).names, ['甲', '乙', '丙', '丁']);
 });
+test('改过的颜色：只影响那一段，能保存读回，坏颜色丢弃', () => {
+  const p = { name: 'x', kind: 'flow', tasks: [], flow: { ...mk([[1, 2, 3]]), start: 20000, names: ['a', 'b', 'c'], colors: [null, '#123456', null] } }, q = E.normalize(JSON.parse(JSON.stringify(E.serialize(p)))).flow;
+  assert.deepEqual([0, 1, 2].map((j) => F.colorOf(q, j)), [F.color(0), '#123456', F.color(2)]); F.setSegs(q, 4); assert.equal(q.colors.length, 4);
+  const g = (color) => E.normalize({ name: 'x', tasks: [{ id: 'a', name: 'a', color }] }).tasks[0].color; assert.equal(g('#ABCDEF'), '#ABCDEF'); assert.equal(g('red"><script>'), undefined);
+});
 test('改段数、保存读回', () => {
   const f = mk([[3, 3], [2, 4]]); F.setSegs(f, 4); assert.deepEqual(f.procs.map((p) => p.t), [[3, 3, 3, 3], [2, 4, null, null]]); assert.equal(F.compute(f).done, false);
   const p = { name: 'x', kind: 'flow', tasks: [], flow: { ...mk([[1, 2]], { mode: 'multi' }), start: E.parseDate('2026-3-1') } };
