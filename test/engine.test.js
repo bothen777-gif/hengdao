@@ -49,6 +49,14 @@ test('前置缺日期则等待；循环不死机；循环候选被识别', () =>
   const chain = [a, T('b', { preds: [link('FS')] }), T('c', { preds: [link('SS', 0, 'b')] })];
   assert.deepEqual([...E.dependents(chain, 'a')], ['b', 'c']);
 });
+test('长工序 5 天一格，零头按天，横道两端落在格子边上', () => {
+  const b = (s, e) => ({ s: D(s), e: D(e) }), sp = [b('2026-12-27', '2026-12-29'), b('2026-12-30', '2027-01-03'), b('2027-01-02', '2027-04-11'), b('2027-04-12', '2027-04-17')];
+  const c = E.timeline(sp, sp[0].s, sp[3].e), big = c.filter((x) => x.n === 5);
+  assert.equal(big.length, 19); assert.equal(c.length, 8 + 19 + 3 + 6); assert.equal(E.toISO(big[0].d), '2027-01-04'); assert.equal(c.reduce((n, x) => n + x.n, 0), 112);
+  for (const x of sp) { assert.ok(Number.isInteger(E.colPos(c, x.s))); assert.ok(Number.isInteger(E.colPos(c, x.e + 1))); }
+  assert.ok(E.timeline([b('2027-01-01', '2027-01-30')], D('2027-01-01'), D('2027-01-30')).every((x) => x.n === 1)); // 正好 30 天不并
+  assert.equal(E.colPos(c, sp[0].s - 2), -2); assert.equal(E.colPos(c, sp[3].e + 3), 36 + 2);
+});
 test('删除前置后保留算出的日期', () => {
   const ts = E.removeTask([a, T('b', { duration: 2, preds: [link('FS')] })], 'a');
   assert.deepEqual(run(ts, 'b'), ['2023-06-06', '2023-06-07', 2]);

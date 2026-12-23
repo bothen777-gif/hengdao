@@ -21,9 +21,9 @@
     const rowH = (rows.some((r) => r.bars) ? 12.5 : 7.6) * k, headH = 6.5 * k, top = M + 19 * k;
     const per = Math.floor((H - M - 6 - top - headH * 2) / rowH);
     const days = s == null || e == null ? 0 : e - s + 1;
-    const cw = W - M * 2 - left, dw = days ? cw / days : 0, x0 = M + left;
+    const cw = W - M * 2 - left, cs = days ? E.timeline(rows.flatMap((r) => r.bars || (r.s != null && r.e != null ? [r] : [])), s, e) : [], dw = days ? cw / cs.length : 0, X = (d) => x0 + E.colPos(cs, d) * dw, x0 = M + left;
     const pages = Math.max(1, Math.ceil(rows.length / per));
-    const step = dw >= 3 * k ? 1 : dw >= 0.75 * k ? 5 : 0;
+    const five = cs.some((c) => c.n > 1), mon = (i) => i === 0 || E.parts(cs[i].d).m !== E.parts(cs[i - 1].d).m;
     const f = (n) => +n.toFixed(3);
     const text = (x, y, t, size, o = '') => `<text x="${f(x)}" y="${f(y + size * 0.36)}" font-size="${f(size)}" ${o}>${esc(t)}</text>`;
     const C = 'text-anchor="middle"';
@@ -40,19 +40,22 @@
       g += `<rect x="${M}" y="${f(top)}" width="${W - M * 2}" height="${f(headH * 2)}" fill="#0F766E"/>`;
       let x = M;
       ['序号', nameHead, '开始日期', '结束日期', '工期'].forEach((h, i) => { g += text(x + cols[i] / 2, top + headH, h, 3.4 * k, C + ' fill="#fff" font-weight="600"'); x += cols[i]; });
-      for (let i = 0; i < days; i++) {
-        const d = E.parts(s + i), dx = x0 + i * dw;
-        if (d.w === 0 || d.w === 6) g += `<rect x="${f(dx)}" y="${f(y1)}" width="${f(dw)}" height="${f(yb - y1)}" fill="#F1F5F6"/>`;
-        if (step && (step === 1 || (d.d % 5 === 0 && d.d < 30))) g += text(dx + dw / 2, top + headH * 1.5, d.d, Math.min(2.7 * k, step === 1 ? dw * 0.7 : 9), C + ' fill="#fff"');
-        if (step === 1 || d.d === 1) g += lines(dx, y1, dx, yb, d.d === 1 ? '#9FB1B8' : '#E1E8EB');
-        if (i === 0 || d.d === 1) {
-          let n = 1; while (i + n < days && E.parts(s + i + n).d !== 1) n++;
+      let lastNum = -99;
+      cs.forEach((q, i) => {
+        const d = E.parts(q.d), dx = x0 + i * dw, big = q.n > 1;
+        if (big) g += `<rect x="${f(dx)}" y="${f(top + headH)}" width="${f(dw + 0.05)}" height="${f(headH)}" fill="#0A544E"/><rect x="${f(dx)}" y="${f(y1)}" width="${f(dw + 0.05)}" height="${f(yb - y1)}" fill="#EEF6F5"/>`;
+        else if (d.w === 0 || d.w === 6) g += `<rect x="${f(dx)}" y="${f(y1)}" width="${f(dw)}" height="${f(yb - y1)}" fill="#F1F5F6"/>`;
+        const sz = Math.max(1.9 * k, Math.min(2.7 * k, dw * 0.7)), mid = dx + dw / 2;
+        if ((big || dw >= 2.6 * k || (d.d % 5 === 0 && d.d < 30)) && mid - lastNum >= sz * 1.4) { lastNum = mid; g += text(mid, top + headH * 1.5, d.d, sz, C + ' fill="#fff"'); }
+        if (dw >= 2 * k || mon(i)) g += lines(dx, y1, dx, yb, mon(i) ? '#9FB1B8' : '#E1E8EB');
+        if (mon(i)) {
+          let n = 1; while (i + n < cs.length && !mon(i + n)) n++;
           const w = n * dw, long = `${d.y}年${d.m}月`, sz = 3.2 * k;
           const lab = [long, `${d.m}月`, String(d.m)].find((t) => width(t) * sz < w - 0.6);
           if (lab) g += text(dx + w / 2, top + headH / 2, lab, sz, C + ' fill="#fff" font-weight="600"');
           if (i) g += lines(dx, top, dx, y1, '#7FB8B2');
         }
-      }
+      });
       part.forEach((r, i) => {
         const y = y1 + i * rowH, c = y + rowH / 2, z = 3.2 * k;
         let cx = M;
@@ -62,19 +65,20 @@
         });
         if (r.bars) {
           r.bars.forEach((b, n) => {
-            const len = (q) => (q ? (q.e - q.s + 1) * dw : 1e4), bx = x0 + (b.s - s) * dw, bw = len(b), sz = 3 * k, ly = y + rowH * (n % 2 ? 0.86 : 0.4);
+            const len = (q) => (q ? X(q.e + 1) - X(q.s) : 1e4), bx = X(b.s), bw = len(b), sz = 3 * k, ly = y + rowH * (n % 2 ? 0.86 : 0.4);
             const lab = segLabel(b.label, (bw + Math.min(len(r.bars[n - 1]), len(r.bars[n + 1])) - 1) / sz);
             g += `<rect x="${f(bx)}" y="${f(ly)}" width="${f(bw)}" height="${f(0.9 * k)}" fill="${b.color}"/>` + (lab ? text(bx + bw / 2, ly - 2 * k, lab, sz, C + ' font-weight="600" fill="#12302E"') : '');
           });
           if (r.from != null && r.s > r.from) {
-            const a = x0 + (r.from - s) * dw, z = x0 + (r.s - s) * dw, lab = stepLabel(r), fs = 2.5 * k;
+            const a = X(r.from), z = X(r.s), lab = stepLabel(r), fs = 2.5 * k;
             g += lines(a, c + 1.2 * k, z, c + 1.2 * k, '#EA580C', 0.25) + lines(a, c + 0.2 * k, a, c + 2.2 * k, '#EA580C', 0.25);
             if (width(lab) * fs < z - a - 0.5) g += text((a + z) / 2, c - 0.9 * k, lab, fs, C + ' fill="#B93F06"');
           }
-        } else if (r.s != null && r.e != null) g += `<rect x="${f(x0 + (r.s - s) * dw)}" y="${f(y + rowH * 0.6)}" width="${f((r.e - r.s + 1) * dw)}" height="${f(1.6 * k)}" rx="${f(Math.min(0.5 * k, dw / 3))}" fill="#2850B8"/>` + (dw >= 0.75 * k ? text(x0 + ((r.s + r.e + 1) / 2 - s) * dw, y + rowH * 0.35, r.d + '天', 2.7 * k, C + ' font-weight="600" fill="#12302E"') : '');
+        } else if (r.s != null && r.e != null) g += `<rect x="${f(X(r.s))}" y="${f(y + rowH * 0.6)}" width="${f(X(r.e + 1) - X(r.s))}" height="${f(1.6 * k)}" rx="${f(Math.min(0.5 * k, dw / 3))}" fill="#2850B8"/>` + (dw >= 0.75 * k ? text((X(r.s) + X(r.e + 1)) / 2, y + rowH * 0.35, r.d + '天', 2.7 * k, C + ' font-weight="600" fill="#12302E"') : '');
         g += lines(M, y + rowH, W - M, y + rowH);
       });
       let lx = M;
+      if (five) { g += `<rect x="${M}" y="${f(H - M - 0.6 * k)}" width="${f(4 * k)}" height="${f(3 * k)}" fill="#0A544E"/>` + text(M + 5.5 * k, H - M + k, '深色表头每格为 5 天，写的是起始日', 3 * k, 'fill="#1B2B30"'); lx += 62 * k; }
       for (const [n, col] of legend) {
         const w = 5.5 * k + width(n) * 3 * k + 4 * k;
         if (lx + w > W - M - 40 * k) break;

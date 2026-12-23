@@ -1,6 +1,7 @@
 'use strict';
 // 导出的表是“活的”：结束日期是公式，横道是条件格式，在 Excel/WPS 里改开始日期或工期，横道会跟着变
 const ExcelJS = require('exceljs');
+const { timeline, colPos } = require('./engine');
 const DAY = 86400000;
 const FONT = '微软雅黑';
 const date = (n) => (n == null ? null : new Date(n * DAY));
@@ -10,8 +11,9 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params })
   wb.creator = '横道图';
   const ws = wb.addWorksheet('横道图', { views: [{ state: 'frozen', xSplit: 5, ySplit: 5, showGridLines: false }] });
   const days = s == null || e == null ? 0 : e - s + 1;
-  if (days > 3000) throw new Error('总工期超过 3000 天，Excel 放不下这么多列');
-  const lastCol = 5 + Math.max(days, 1);
+  const cs = days ? timeline(rows.flatMap((r) => r.bars || (r.s != null && r.e != null ? [r] : [])), s, e) : [], col = (d) => 6 + colPos(cs, d), five = cs.some((c) => c.n > 1);
+  if (cs.length > 3000) throw new Error('时间太长，Excel 放不下这么多列');
+  const lastCol = 5 + Math.max(cs.length, 1);
   const first = 6, per = rows.some((r) => r.bars) ? 2 : 1, last = 5 + Math.max(rows.length * per, 1); // 流水施工每个过程占两行，细线高低错开
   const line = { style: 'thin', color: { argb: 'FFD5DEE2' } };
   const box = { top: line, left: line, bottom: line, right: line };
@@ -19,7 +21,7 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params })
   const mid = { horizontal: 'center', vertical: 'middle' };
 
   [6, 28, 13, 13, 7].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
-  for (let c = 6; c <= lastCol; c++) ws.getColumn(c).width = per === 2 ? 5 : days > 120 ? 2.4 : 3.3;
+  for (let c = 6; c <= lastCol; c++) ws.getColumn(c).width = per === 2 ? 5 : cs.length > 120 ? 2.4 : 3.3;
 
   ws.mergeCells(1, 1, 2, 2);
   Object.assign(ws.getCell(1, 1), { value: title, font: { name: FONT, size: 14, bold: true, color: { argb: 'FF12302E' } }, alignment: { vertical: 'middle', wrapText: true } });
@@ -39,16 +41,18 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params })
   };
   ['序号', nameHead, '开始日期', '结束日期', '工期'].forEach((h, i) => { head(4, i + 1, h); head(5, i + 1, null); ws.mergeCells(4, i + 1, 5, i + 1); });
   let from = 6;
-  for (let i = 0; i < days; i++) {
-    const d = date(s + i), c = 6 + i;
+  cs.forEach((q, i) => {
+    const d = date(q.d), c = 6 + i, next = i + 1 < cs.length ? date(cs[i + 1].d) : null;
     head(4, c, null); head(5, c, d, 'd');
-    const next = date(s + i + 1);
-    if (i === days - 1 || next.getUTCMonth() !== d.getUTCMonth()) {
+    if (q.n > 1) ws.getCell(5, c).fill = fill('FF0A544E');
+    Object.assign(ws.getCell(3, c), { value: date(q.d + q.n - 1), numFmt: ';;;' }); // 这一格的最后一天，给条件格式用，不显示
+    if (!next || next.getUTCMonth() !== d.getUTCMonth()) {
       ws.getCell(4, from).value = c - from >= 3 ? `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月` : c > from ? `${d.getUTCMonth() + 1}月` : null;
       if (c > from) ws.mergeCells(4, from, 4, c);
       from = c + 1;
     }
-  }
+  });
+  if (five) Object.assign(ws.getCell(2, 6), { value: '深色表头每格为 5 天，写的是起始日', font: { name: FONT, size: 9, color: { argb: 'FF5B6B73' } }, alignment: { vertical: 'middle' } });
   rows.forEach((r, i) => {
     const n = first + i * per;
     for (let q = 0; q < per; q++) ws.getRow(n + q).height = per === 2 ? 20 : 22;
@@ -66,18 +70,18 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params })
       Object.assign(c, { font: { name: FONT, size: 10 }, alignment: k === 1 ? { vertical: 'middle', indent: 1, shrinkToFit: true } : mid, border: box });
     });
     if (per === 2) for (let c = 1; c <= 5; c++) { ws.getCell(n + 1, c).border = box; ws.mergeCells(n, c, n + 1, c); }
-    for (let q = 0; q < per; q++) for (let c = 6; c < 6 + days; c++) ws.getCell(n + q, c).border = per === 2 ? { left: line, right: line, ...(q ? { bottom: line } : { top: line }) } : box;
+    for (let q = 0; q < per; q++) for (let c = 6; c < 6 + cs.length; c++) ws.getCell(n + q, c).border = per === 2 ? { left: line, right: line, ...(q ? { bottom: line } : { top: line }) } : box;
   });
   // 细线 = 单元格的粗下边框，楼名写在线上方
   rows.forEach((r, i) => (r.bars || []).forEach((b, j) => {
-    const n = first + i * per + (j % 2), c1 = 6 + b.s - s, c2 = 6 + b.e - s, thick = { style: 'thick', color: { argb: 'FF' + b.color.slice(1) } };
+    const n = first + i * per + (j % 2), c1 = col(b.s), c2 = col(b.e + 1) - 1, thick = { style: 'thick', color: { argb: 'FF' + b.color.slice(1) } };
     for (let c = c1; c <= c2; c++) {
       ws.getCell(n, c).border = { ...ws.getCell(n, c).border, bottom: thick };
       if (n < last) ws.getCell(n + 1, c).border = { ...ws.getCell(n + 1, c).border, top: thick };
     }
   }));
   rows.forEach((r, i) => (r.bars || []).forEach((b, j) => {
-    const n = first + i * per + (j % 2), c1 = 6 + b.s - s, c2 = 6 + b.e - s, border = ws.getCell(n, c1).border;
+    const n = first + i * per + (j % 2), c1 = col(b.s), c2 = col(b.e + 1) - 1, border = ws.getCell(n, c1).border;
     if (c2 > c1) { ws.mergeCells(n, c1, n, c2); for (let c = c1; c <= c2; c++) ws.getCell(n, c).border = border; }
     Object.assign(ws.getCell(n, c1), { value: b.label, font: { name: FONT, size: 9, bold: true, color: { argb: 'FF12302E' } }, alignment: { horizontal: 'center', vertical: 'bottom', shrinkToFit: true } });
   }));
@@ -97,7 +101,7 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params })
   if (days && rows.length && !params) {
     ws.addConditionalFormatting({
       ref: `F${first}:${ws.getColumn(lastCol).letter}${last}`,
-      rules: [{ type: 'expression', priority: 1, formulae: [`AND($C${first}<>"",$D${first}<>"",F$5>=$C${first},F$5<=$D${first})`],
+      rules: [{ type: 'expression', priority: 1, formulae: [`AND($C${first}<>"",$D${first}<>"",F$3>=$C${first},F$5<=$D${first})`],
         style: { fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2850B8' }, bgColor: { argb: 'FF2850B8' } } } }]
     });
   }

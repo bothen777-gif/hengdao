@@ -7,7 +7,7 @@ const GROW = 44, FROW = 62; let ROW = GROW; // 流水施工一行要放高低两
 const HEAD = 56, uid = () => crypto.randomUUID().slice(0, 8);
 
 let P = null, pid = null, sch = null, undo = [], redo = [], saveTimer = null;
-let dayW = 26, fit = false, showLinks = true;
+let dayW = 26, fit = false, auto = true, showLinks = true;
 
 /* ---------- 提示、菜单、确认框 ---------- */
 let toastTimer;
@@ -129,7 +129,7 @@ $('import').onclick = () => locked() || tryDo(async () => {
   const p = E.normalize(raw); open(await api.create(E.serialize(p)), p);
 });
 function open(id, p) {
-  P = p; pid = id; ROW = p.kind === 'flow' ? FROW : GROW; document.documentElement.style.setProperty('--row', ROW + 'px'); undo = []; redo = []; fit = false; dayW = 26; rowEls.clear(); $('rows').replaceChildren();
+  P = p; pid = id; ROW = p.kind === 'flow' ? FROW : GROW; document.documentElement.style.setProperty('--row', ROW + 'px'); undo = []; redo = []; fit = false; auto = true; rowEls.clear(); $('rows').replaceChildren();
   $('home').hidden = true; $('editor').hidden = false; $('flow').hidden = p.kind !== 'flow'; $('h-name').textContent = p.kind === 'flow' ? '施工过程' : '施工工序'; $('scroll').scrollTo(0, 0);
   render();
 }
@@ -262,44 +262,61 @@ let sumCache;
 const roomW = () => Math.max(200, $('scroll').clientWidth - 520);
 // 横道的玻璃质感：上亮下深，顶上一道高光
 const GLASS = '<defs><linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6F97F2"/><stop offset=".45" stop-color="#2C56C2"/><stop offset=".55" stop-color="#1E40A0"/><stop offset="1" stop-color="#2B4FB3"/></linearGradient></defs>';
-function drawAxis(sum, n) {
-  const has = sum.days != null, start = (has ? sum.s : sum.s ?? E.today()) - 1, need = (has ? sum.days : 1) + 2, room = roomW();
+function drawAxis(sum, n, spans) {
+  const has = sum.days != null, start = (has ? sum.s : sum.s ?? E.today()) - 1, cols = E.timeline(spans, start, has ? sum.e + 1 : start + 2), need = cols.length, room = roomW();
   if (fit) dayW = Math.max(2, Math.min(60, room / need));
-  const days = Math.max(need, Math.ceil(room / dayW)), W = days * dayW, H = Math.max((n + 1) * ROW, $('scroll').clientHeight - HEAD);
-  const X = (d) => (d - start) * dayW, f = (v) => +v.toFixed(2);
-  const every = dayW >= 18 ? 1 : dayW >= 4 ? 5 : 0;
-  let ax = '', bg = '';
-  for (let i = 0; i < days; i++) {
-    const d = E.parts(start + i), x = f(i * dayW);
-    if (i === 0 || d.d === 1) {
-      const len = Math.min(days - i, E.parts(E.ymd(d.m === 12 ? d.y + 1 : d.y, d.m === 12 ? 1 : d.m + 1, 1) - 1).d - d.d + 1) * dayW;
-      const label = len > 80 ? `${d.y}年${d.m}月` : len > 30 ? `${d.m}月` : '';
-      if (label) ax += `<text x="${f(x + 8)}" y="19" font-size="13" font-weight="600" fill="#fff">${label}</text>`;
-      if (i) ax += `<path d="M${x} 0V${HEAD}" stroke="#5FA8A1"/>`;
-      if (i) bg += `<path d="M${x} 0V${H}" stroke="#B9C7CC"/>`;
-    } else if (dayW >= 12) bg += `<path d="M${x} 0V${H}" stroke="#EBF0F2"/>`;
-    if ((d.w === 0 || d.w === 6) && dayW >= 5) bg = `<rect x="${x}" width="${f(dayW)}" height="${H}" fill="#F3F7F8"/>` + bg;
-    if (every && (every === 1 || (d.d % 5 === 0 && d.d < 30))) ax += `<text x="${f(x + dayW / 2)}" y="44" font-size="12" text-anchor="middle" fill="${d.w === 0 || d.w === 6 ? '#B5DDD8' : '#fff'}">${d.d}</text>`;
+  else if (auto) dayW = Math.max(14, Math.min(26, room / need)); // 打开时尽量让整张图在窗口里看全
+  while (cols.length * dayW < room - 0.01) { const l = cols[cols.length - 1]; cols.push({ d: l.d + l.n, n: 1 }); }
+  const N = cols.length, W = N * dayW, H = Math.max((n + 1) * ROW, $('scroll').clientHeight - HEAD);
+  const X = (d) => E.colPos(cols, d) * dayW, f = (v) => +v.toFixed(2);
+  const newMonth = (i) => i === 0 || E.parts(cols[i].d).m !== E.parts(cols[i - 1].d).m;
+  let ax = '', bg = '', tint = '', lastNum = -99;
+  const labels = []; // 月份字占的位置，“每格5天”避开它们
+  cols.forEach((c, i) => {
+    const d = E.parts(c.d), x = f(i * dayW), five = c.n > 1;
+    if (newMonth(i)) {
+      let j = i + 1; while (j < N && !newMonth(j)) j++;
+      const len = (j - i) * dayW, label = len > 84 ? `${d.y}年${d.m}月` : len > 34 ? `${d.m}月` : '';
+      if (label) { ax += `<text x="${f(x + 6)}" y="19" font-size="13" font-weight="600" fill="#fff">${label}</text>`; labels.push([x, x + 10 + label.length * 9.5]); }
+      if (i) { ax += `<path d="M${x} 0V${HEAD}" stroke="#5FA8A1"/>`; bg += `<path d="M${x} 0V${H}" stroke="#B9C7CC"/>`; }
+    } else if (dayW >= 12) bg += `<path d="M${x} 0V${H}" stroke="#E3EAED"/>`;
+    if (five) { tint += `<rect x="${x}" y="28" width="${f(dayW + 0.5)}" height="28" fill="#0A544E"/>`; bg = `<rect x="${x}" width="${f(dayW + 0.5)}" height="${H}" fill="#EEF6F5"/>` + bg; }
+    else if ((d.w === 0 || d.w === 6) && dayW >= 5) bg = `<rect x="${x}" width="${f(dayW)}" height="${H}" fill="#F3F7F8"/>` + bg;
+    const mid = (i + 0.5) * dayW, daily = five || dayW >= 18 || dayW >= 14 || (d.d % 5 === 0 && d.d < 30);
+    if (dayW >= 4 && daily && mid - lastNum >= (dayW >= 14 ? 13 : 20)) { lastNum = mid; ax += `<text x="${f(mid)}" y="46" font-size="${dayW >= 18 ? 12 : 10.5}" text-anchor="middle" fill="${!five && (d.w === 0 || d.w === 6) ? '#B5DDD8' : '#fff'}">${d.d}</text>`; }
+  });
+  for (let i = 0; i < N; i++) if (cols[i].n > 1 && (i === 0 || cols[i - 1].n === 1)) {
+    let j = i; while (j < N && cols[j].n > 1) j++;
+    const w = 46, end = j * dayW;
+    for (let x = i * dayW + 4; x + w <= end; x += 4) if (!labels.some(([a, z]) => x < z + 6 && x + w > a - 6)) { ax += `<text x="${f(x)}" y="19" font-size="11.5" fill="#FFD9B0">每格5天</text>`; break; }
   }
   for (let i = 1; i <= n + 1; i++) bg += `<path d="M0 ${i * ROW - 0.5}H${f(W)}" stroke="#DCE4E7"/>`;
   const set = (el, h, html) => { el.setAttribute('width', f(W)); el.setAttribute('height', h); el.innerHTML = html; };
-  return { X, f, show: (html) => { set($('axis'), HEAD, ax); set($('chart'), H, bg + html); } };
+  return { X, f, show: (html) => { set($('axis'), HEAD, tint + ax); set($('chart'), H, bg + html); keepLabels(); } };
+}
+// 横道有一截在窗口外时，天数挪到看得见的那一截上
+function keepLabels() {
+  const a = $('scroll').scrollLeft, z = a + roomW();
+  for (const t of $('chart').querySelectorAll('text[data-x]')) {
+    const x = +t.dataset.x, e = x + +t.dataset.w, l = Math.max(x, a), r = Math.min(e, z);
+    t.setAttribute('x', r - l >= 44 ? (l + r) / 2 : r > l && l > x ? Math.min(e - 22, l + 22) : r > l && r < e ? Math.max(x + 22, r - 22) : (x + e) / 2);
+  }
 }
 function drawChart(sum) {
   sumCache = sum;
   if (P.kind === 'flow') return drawFlow(sum);
-  const { X, f, show } = drawAxis(sum, P.tasks.length);
+  const { X, f, show } = drawAxis(sum, P.tasks.length, [...sch.values()].filter((q) => q.s != null && q.e != null));
   let bars = '', deps = '';
   const idx = new Map(P.tasks.map((t, i) => [t.id, i]));
   P.tasks.forEach((t, i) => {
     const r = sch.get(t.id); if (r.s == null || r.e == null) return;
-    const x = f(X(r.s)), w = f(r.d * dayW), y = i * ROW + 24;
+    const x = f(X(r.s)), w = f(X(r.e + 1) - X(r.s)), y = i * ROW + 24;
     bars += `<rect class="bar" data-id="${esc(t.id)}" x="${x}" y="${y}" width="${w}" height="8" rx="${Math.min(3, w / 3)}"><title>${esc(t.name)}\n${E.toISO(r.s)} ~ ${E.toISO(r.e)}，${r.d} 天</title></rect><rect class="shine" x="${f(x + 1.5)}" y="${y + 1}" width="${f(Math.max(0, w - 3))}" height="2.2" rx="1.1"/>`;
-    if (dayW >= 4) bars += `<text x="${f(x + w / 2)}" y="${y - 5}" font-size="12" font-weight="600" text-anchor="middle" fill="#12302E">${r.d}天</text>`;
+    if (dayW >= 4) bars += `<text data-x="${x}" data-w="${w}" x="${f(x + w / 2)}" y="${y - 5}" font-size="12" font-weight="600" text-anchor="middle" fill="#12302E">${r.d}天</text>`;
     if (showLinks) for (const p of t.preds) {
       const q = sch.get(p.id), j = idx.get(p.id); if (!q || q.s == null || q.e == null) continue;
       const down = i > j, y1 = j * ROW + 28, y2 = i * ROW + 28, mid = down ? i * ROW : (i + 1) * ROW; // 横穿时走行间线
-      const sx = p.type === 'SS' ? X(q.s) : X(q.e + 1), ex = p.type === 'FF' ? X(r.e + 1) : X(r.s), g = 7;
+      const sx = p.type === 'SS' ? X(q.s) : X(q.e + 1), ex = p.type === 'FF' ? X(r.e + 1) : X(r.s), g = p.type === 'FS' ? 7 : 13; // 不同关系的竖线错开，免得叠成一条
       let path;
       if (p.type === 'SS') path = `M${f(sx)} ${y1}H${f(Math.min(sx, ex) - g)}V${y2}H${f(ex - 5)}`;
       else if (p.type === 'FF') path = `M${f(sx)} ${y1}H${f(Math.max(sx, ex) + g)}V${y2}H${f(ex + 5)}`;
@@ -312,11 +329,12 @@ function drawChart(sum) {
   show(GLASS + bars + deps);
 }
 $('chart').onclick = (e) => { const id = e.target.dataset?.id; if (id) editTask(id); };
-function zoom(k) { fit = false; const s = $('scroll'), at = (s.scrollLeft + roomW() / 2) / dayW; dayW = Math.max(2, Math.min(60, dayW * k)); drawChart(sumCache); s.scrollLeft = at * dayW - roomW() / 2; }
+function zoom(k) { fit = auto = false; const s = $('scroll'), at = (s.scrollLeft + roomW() / 2) / dayW; dayW = Math.max(2, Math.min(60, dayW * k)); drawChart(sumCache); s.scrollLeft = at * dayW - roomW() / 2; }
 $('zin').onclick = () => zoom(1.25); $('zout').onclick = () => zoom(0.8);
 $('zfit').onclick = () => { fit = true; drawChart(sumCache); $('scroll').scrollLeft = 0; };
 $('links').onclick = () => { showLinks = !showLinks; $('links').setAttribute('aria-pressed', showLinks); drawChart(sumCache); };
 $('scroll').addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); zoom(e.deltaY < 0 ? 1.12 : 0.89); } }, { passive: false });
+$('scroll').addEventListener('scroll', keepLabels);
 addEventListener('resize', () => { if (P) drawChart(sumCache); });
 
 /* ---------- 前置工作列表 ---------- */

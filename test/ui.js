@@ -72,6 +72,15 @@ const S = [['土方开挖','6-1','6-3',3],['基础处理','6-2','6-4',3],['基�
   for (const [n, t] of [['土方', '4 4 1 2'], ['主体', '3 2 2 2'], ['装修', '2 2 3 2']]) { await w.click('.addp'); await w.keyboard.type(n); await w.keyboard.press('Tab'); await w.keyboard.type(t); await w.keyboard.press('Tab'); }
   await w.evaluate(() => document.activeElement.blur()); assert.match(await res(), /17 天/); assert.equal(await w.locator('#chart text', { hasText: '号楼' }).count(), 12); await shot('15-photo');
   for (const k of [1, 2]) { await w.click('#export'); await w.click(`#menu button:nth-child(${k})`); await w.waitForSelector('#toast button'); await w.evaluate(() => { document.getElementById('toast').hidden = true; }); }
+  // 长工序：照用户的“万科1号楼”，不用滚动就能看全
+  await w.click('#back'); await w.click('#new'); await w.fill('#ask-i', '万科1号楼'); await w.click('#ask-ok'); await w.waitForSelector('.ghost'); await w.click('.ghost .nm');
+  for (const [i, [n, d, type, lag]] of [['土方开挖', 3], ['基础处理', 5, 'FS', 0], ['基础垫层', 100, 'SS', 3], ['垫层清理', 6, 'FS', 0]].entries()) {
+    await w.fill('#f-name', n); await w.fill('#f-dur', String(d));
+    if (!i) await w.fill('#f-start', '2026-12-27'); else { const p = `#preds .p:nth-child(${i})`; await w.click(p); await w.selectOption(p + ' select', type); await w.fill(p + ' .lag input', String(lag)); }
+    await w.click(i < 3 ? '#dlg-next' : '#dlg-ok');
+  }
+  assert.equal(await w.textContent('#st-d'), '112 天'); assert.equal(await val(4, 'end'), '2027-04-17'); assert.match(await w.textContent('#axis'), /每格5天/); assert.ok(await w.evaluate(() => document.getElementById('scroll').scrollWidth <= document.getElementById('scroll').clientWidth + 1)); await w.evaluate(() => { document.activeElement.blur(); document.getElementById('toast').hidden = true; }); await shot('18-long');
+  for (const k of [1, 2]) { await w.click('#export'); await w.click(`#menu button:nth-child(${k})`); await w.waitForSelector('#toast button'); await w.evaluate(() => { document.getElementById('toast').hidden = true; }); }
   await w.click('#back'); await w.waitForSelector('.go'); assert.equal(await w.isVisible('#lic-btn'), false); assert.equal(await w.isVisible('#lic'), false); // 试用期内没有任何提示
   await app.close();
   const win = process.env.APP && process.env.CI && process.platform === 'win32'; // 安装版只在 CI 的一次性 Windows 里测到期

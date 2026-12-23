@@ -142,6 +142,31 @@
     return { s, e, days: s != null && e != null ? e - s + 1 : null };
   }
 
+  // 时间轴的格子。只剩超过一个月的长工序在干的那一段，5 天并成一格，凑不满 5 天的零头仍一天一格；
+  // 只要有别的工序在干，或有工序开工、完工，就按天。横道两端因此总是落在格子边上。
+  const LONG = 30, STEP = 5;
+  function timeline(spans, from, to) {
+    const cuts = new Set([from, to + 1]);
+    for (const b of spans) for (const c of [b.s, b.e + 1]) if (c > from && c <= to) cuts.add(c);
+    const at = [...cuts].sort((a, b) => a - b), cols = [];
+    for (let i = 0; i + 1 < at.length; i++) {
+      const a = at[i], z = at[i + 1], on = spans.filter((b) => b.s <= a && b.e >= z - 1);
+      let d = a;
+      if (z - a >= STEP * 2 && on.length && on.every((b) => b.e - b.s + 1 > LONG)) for (; d + STEP <= z; d += STEP) cols.push({ d, n: STEP });
+      for (; d < z; d++) cols.push({ d, n: 1 });
+    }
+    return cols;
+  }
+  // 日期 → 第几格（可以是小数）；超出范围按一天一格外推
+  function colPos(cols, d) {
+    const n = cols.length, end = cols[n - 1].d + cols[n - 1].n;
+    if (d <= cols[0].d) return d - cols[0].d;
+    if (d >= end) return n + d - end;
+    let lo = 0, hi = n - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (cols[m].d <= d) lo = m; else hi = m - 1; }
+    return lo + (d - cols[lo].d) / cols[lo].n;
+  }
+
   function predText(t, tasks) {
     return (t.preds || []).map((p) => {
       const i = tasks.findIndex((x) => x.id === p.id);
@@ -179,5 +204,5 @@
       tasks: p.tasks.map((t) => ({ id: t.id, name: t.name, start: toISO(t.start) || null, end: toISO(t.end) || null, duration: t.duration || null, preds: t.preds })) };
   }
 
-  return { DAY, TYPES, MAX_DURATION, ymd, parts, toISO, today, parseDate, schedule, dependents, setField, removeTask, summary, predText, normalize, serialize };
+  return { DAY, TYPES, MAX_DURATION, ymd, parts, toISO, today, parseDate, timeline, colPos, schedule, dependents, setField, removeTask, summary, predText, normalize, serialize };
 });

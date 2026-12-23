@@ -39,12 +39,12 @@ function renderFlow() {
 // 盖在各楼颜色上的玻璃光泽，颜色本身不变
 const GLOSS = '<defs><linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset=".45" stop-color="#fff" stop-opacity=".04"/><stop offset=".55" stop-color="#000" stop-opacity=".2"/><stop offset="1" stop-color="#000" stop-opacity=".06"/></linearGradient></defs>';
 function drawFlow(sum) {
-  const rows = flowCalc.rows, { X, f, show } = drawAxis(sum, rows.length), at = (d) => X(P.flow.start + d);
+  const rows = flowCalc.rows, { X, f, show } = drawAxis(sum, rows.length, rows.flatMap((r) => r.bars.map((b) => ({ s: b.s + P.flow.start, e: b.e + P.flow.start })))), at = (d) => X(P.flow.start + d);
   let h = '';
   rows.forEach((r, i) => {
     const y = i * ROW;
     r.bars.forEach((b, n) => {
-      const len = (q) => (q ? (q.e - q.s + 1) * dayW : 1e4), x = f(at(b.s)), w = f(len(b)), ly = y + (n % 2 ? 51 : 23), name = P.flow.names[b.seg - 1];
+      const len = (q) => (q ? at(q.e + 1) - at(q.s) : 1e4), x = f(at(b.s)), w = f(len(b)), ly = y + (n % 2 ? 51 : 23), name = P.flow.names[b.seg - 1];
       h += `<g class="seg"><title>${esc(r.name)}，${esc(name)}\n${E.toISO(P.flow.start + b.s)} ~ ${E.toISO(P.flow.start + b.e)}，${b.e - b.s + 1} 天</title><rect x="${x}" y="${ly - 17}" width="${w}" height="25" fill="transparent"/><rect class="ln" x="${x}" y="${ly}" width="${w}" height="8" rx="${Math.min(3, w / 3)}" fill="${Flow.color(b.seg - 1)}"/><rect x="${x}" y="${ly}" width="${w}" height="8" rx="${Math.min(3, w / 3)}" fill="url(#gloss)"/><rect class="shine" x="${f(x + 1.5)}" y="${ly + 1}" width="${f(Math.max(0, w - 3))}" height="2.2" rx="1.1"/></g>`;
       const lab = segLabel(name, (w + Math.min(len(r.bars[n - 1]), len(r.bars[n + 1])) - 4) / 12); // 相邻段在另一层，字可以略宽出去
       if (lab) h += `<text x="${f(x + w / 2)}" y="${ly - 5}" font-size="12" font-weight="600" text-anchor="middle" fill="#12302E">${esc(lab)}</text>`;
