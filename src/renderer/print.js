@@ -23,7 +23,7 @@
     const days = s == null || e == null ? 0 : e - s + 1;
     const cw = W - M * 2 - left, cs = days ? E.timeline(rows.flatMap((r) => r.bars || (r.s != null && r.e != null ? [r] : [])), s, e) : [], dw = days ? cw / cs.length : 0, X = (d) => x0 + E.colPos(cs, d) * dw, x0 = M + left;
     const pages = Math.max(1, Math.ceil(rows.length / per));
-    const steps = [5, 10, 20].filter((n) => cs.some((c) => c.n === n)), mon = (i) => i === 0 || E.parts(cs[i].d).m !== E.parts(cs[i - 1].d).m;
+    const steps = [3, 5, 10, 20].filter((n) => cs.some((c) => c.n === n)), mon = (i) => i === 0 || E.parts(cs[i].d).m !== E.parts(cs[i - 1].d).m;
     const f = (n) => +n.toFixed(3);
     const text = (x, y, t, size, o = '') => `<text x="${f(x)}" y="${f(y + size * 0.36)}" font-size="${f(size)}" ${o}>${esc(t)}</text>`;
     const C = 'text-anchor="middle"';

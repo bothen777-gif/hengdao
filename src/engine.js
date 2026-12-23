@@ -143,11 +143,12 @@
   }
 
   // 时间轴的格子。工序不超过 20 天全部按天；21～100 天头三天、尾三天按天，中间 5 天一格；超过 100 天中间 10 天一格；超过 200 天中间 20 天一格。
-  // 中间凑不满一格的零头放在尾巴上按天。几道工序同时在干时，按最短的那道分格，且每道的头尾三天都按天；
+  // 中间凑不满一格的零头放在尾巴上：10 天、20 天一格的先排 5 天一格、再排 3 天一格，还剩的按天；5 天一格的零头直接按天。
+  // 几道工序同时在干时，按最短的那道分格，且每道的头尾三天都按天；
   // 有工序开工、完工的地方断开，横道两端因此总是落在格子边上。
   const EDGE = 3;
   const stepOf = (days) => (days > 200 ? 20 : days > 100 ? 10 : days > 20 ? 5 : 1);
-  const shade = (n) => ({ 5: '#0C5C55', 10: '#08443F', 20: '#042B28' }[n]); // 表头底色，一格天数越多越深
+  const shade = (n) => ({ 3: '#0E6961', 5: '#0C5C55', 10: '#08443F', 20: '#042B28' }[n]); // 表头底色，一格天数越多越深
   function timeline(spans, from, to) {
     const cuts = new Set([from, to + 1]);
     for (const b of spans) for (const c of [b.s, b.e + 1]) if (c > from && c <= to) cuts.add(c);
@@ -158,7 +159,7 @@
       const n = on.length ? Math.min(...on.map((b) => stepOf(b.e - b.s + 1))) : 1;
       if (n > 1) {
         const lo = Math.max(a, ...on.map((b) => b.s + EDGE)), hi = Math.min(z, ...on.map((b) => b.e + 1 - EDGE));
-        if (lo + n <= hi) { for (; d < lo; d++) cols.push({ d, n: 1 }); for (; d + n <= hi; d += n) cols.push({ d, n }); }
+        if (lo + n <= hi) { for (; d < lo; d++) cols.push({ d, n: 1 }); for (const k of n > 5 ? [n, 5, 3] : [n]) for (; d + k <= hi; d += k) cols.push({ d, n: k }); }
       }
       for (; d < z; d++) cols.push({ d, n: 1 });
     }

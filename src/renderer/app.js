@@ -293,7 +293,7 @@ function drawAxis(sum, n, spans) {
     const put = (t, w) => { for (let x = i * dayW + 4; x + w <= j * dayW; x += 4) if (!labels.some(([a, z]) => x < z + 6 && x + w > a - 6)) { ax += `<text x="${f(x)}" y="19" font-size="11.5" fill="#FFD9B0">${t}</text>`; labels.push([x, x + w]); return true; } };
     put(`每格${cols[i].n}天`, cols[i].n > 9 ? 54 : 46) || put(`${cols[i].n}天`, cols[i].n > 9 ? 26 : 20);
   }
-  $('h-step').innerHTML = [5, 10, 20].filter((k) => cols.some((c) => c.n === k)).map((k) => `<i style="background:${E.shade(k)}"></i>每格${k}天`).join(' ');
+  $('h-step').innerHTML = [3, 5, 10, 20].filter((k) => cols.some((c) => c.n === k)).map((k, i) => `<i style="background:${E.shade(k)}"></i>${i ? '' : '每格'}${k}天`).join(' ');
   for (let i = 1; i <= n + 1; i++) bg += `<path d="M0 ${i * ROW - 0.5}H${f(W)}" stroke="#DCE4E7"/>`;
   const set = (el, h, html) => { el.setAttribute('width', f(W)); el.setAttribute('height', h); el.innerHTML = html; };
   return { X, f, show: (html) => { set($('axis'), HEAD, tint + ax); set($('chart'), H, bg + html); box.scrollLeft = left; box.scrollTop = top; keepLabels(); } };

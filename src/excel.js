@@ -11,7 +11,7 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params })
   wb.creator = '横道图';
   const ws = wb.addWorksheet('横道图', { views: [{ state: 'frozen', xSplit: 5, ySplit: 5, showGridLines: false }] });
   const days = s == null || e == null ? 0 : e - s + 1;
-  const cs = days ? timeline(rows.flatMap((r) => r.bars || (r.s != null && r.e != null ? [r] : [])), s, e) : [], col = (d) => 6 + colPos(cs, d), steps = [5, 10, 20].filter((n) => cs.some((c) => c.n === n));
+  const cs = days ? timeline(rows.flatMap((r) => r.bars || (r.s != null && r.e != null ? [r] : [])), s, e) : [], col = (d) => 6 + colPos(cs, d), steps = [3, 5, 10, 20].filter((n) => cs.some((c) => c.n === n));
   if (cs.length > 3000) throw new Error('时间太长，Excel 放不下这么多列');
   const lastCol = 5 + Math.max(cs.length, 1);
   const first = 6, per = rows.some((r) => r.bars) ? 2 : 1, last = 5 + Math.max(rows.length * per, 1); // 流水施工每个过程占两行，细线高低错开
