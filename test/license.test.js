@@ -10,4 +10,4 @@ test('激活码只对本机有效', () => {
   const o = setup(); o.l.status(); o.t += 40 * D; for (const bad of ['', 'abc', sign('AAAA-BBBB-CCCC-DDDE'), sign('AAAA-BBBB-CCCC-DDDD').replace(/^./, (c) => (c === 'A' ? 'B' : 'A'))]) assert.throws(() => o.l.activate(bad));
   const c = sign('AAAA-BBBB-CCCC-DDDD'); assert.ok(o.l.activate(' ' + c.slice(0, 40) + '\n' + c.slice(40)).activated); assert.ok(o.l.status().activated);
 });
-test('机器码格式', () => { assert.match(L.machineCode('x'), /^([A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$/); assert.equal(L.machineCode(), L.machineCode()); });
+test('机器码格式', () => { assert.match(L.machineCode('x'), /^([A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$/); assert.equal(L.machineCode(), L.machineCode()); if (process.platform === 'win32') assert.match(L.rawMachineId(), /^[0-9a-f-]{36}$/); });

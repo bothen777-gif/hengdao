@@ -74,9 +74,12 @@ const S = [['土方开挖','6-1','6-3',3],['基础处理','6-2','6-4',3],['基�
   for (const k of [1, 2]) { await w.click('#export'); await w.click(`#menu button:nth-child(${k})`); await w.waitForSelector('#toast button'); await w.evaluate(() => { document.getElementById('toast').hidden = true; }); }
   await w.click('#back'); await w.waitForSelector('.go'); assert.equal(await w.isVisible('#lic-btn'), false); assert.equal(await w.isVisible('#lic'), false); // 试用期内没有任何提示
   await app.close();
-  if (!process.env.APP) { // 到期（安装版不接受测试目录，跳过）
+  const win = process.env.APP && process.env.CI && process.platform === 'win32'; // 安装版只在 CI 的一次性 Windows 里测到期
+  if (!process.env.APP || win) {
     const Lic = require('../src/license'), m = Lic.machineCode(), t = Date.now() - 31 * 864e5;
-    for (const f of ['trial.dat', 'HengDaoState/trial.dat']) Lic.writeTrial(path.join(out, 'data', f), m, { first: t, seen: t });
+    const files = win ? [path.join(process.env.APPDATA, 'HengDao', 'trial.dat'), path.join(process.env.LOCALAPPDATA, 'HengDaoState', 'trial.dat')] : ['trial.dat', 'HengDaoState/trial.dat'].map((f) => path.join(out, 'data', f));
+    if (win) for (const f of files) assert.ok(fs.existsSync(f), '试用记录没写到 ' + f);
+    for (const f of files) Lic.writeTrial(f, m, { first: t, seen: t });
     [app, w] = await launch(); await w.waitForSelector('#lic[open]'); await shot('16-expired'); assert.equal(await w.inputValue('#lic-m'), m); fs.writeFileSync(path.join(out, 'machine.txt'), m);
     await w.fill('#lic-c', 'abcd'); await w.click('#lic-ok'); await w.waitForFunction(() => /不对/.test(document.getElementById('lic-e').textContent)); await w.click('#lic-no');
     await w.click('#new'); assert.equal(await w.isVisible('#lic'), true); await w.click('#lic-no');
@@ -86,7 +89,7 @@ const S = [['土方开挖','6-1','6-3',3],['基础处理','6-2','6-4',3],['基�
       await w.click('#back'); await w.click('#lic-btn'); await w.fill('#lic-c', code); await w.click('#lic-ok'); await w.waitForFunction(() => /激活成功/.test(document.getElementById('toast').textContent));
       await app.close(); [app, w] = await launch(); await w.waitForSelector('.go'); assert.equal(await w.isVisible('#lic-btn'), false); await w.click('.go >> text=某某项目'); await w.fill('.r:nth-child(1) [data-f=duration]', '9'); await w.keyboard.press('Enter'); assert.equal(await val(1, 'duration'), '9'); console.log('KEYGEN OK');
     }
-    await app.close();
+    await app.close(); console.log('EXPIRED OK');
   }
   console.log('UI OK');
 })().catch((e) => { console.error(e); process.exit(1); });

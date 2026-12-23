@@ -56,4 +56,4 @@ function create({ trialFiles, codeFile, machine = machineCode(), now = Date.now,
   }
   return { status, activate };
 }
-module.exports = { create, verify, machineCode, message, writeTrial, TRIAL_DAYS };
+module.exports = { create, verify, rawMachineId, machineCode, message, writeTrial, TRIAL_DAYS };
