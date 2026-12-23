@@ -145,11 +145,11 @@
   // 时间轴的格子，按工期分档：头尾各留几天按单天，中间几天一格；中间凑不满一格的零头甩到后边按单天。
   // 几道工序同时在干时，谁的格小按谁的；有工序开工、完工的地方断开，横道两端因此总是落在格子边上。
   const TIERS = [ // [工期不超过, 头尾各几天, 中间几天一格]
-    [10, 0, 1], [20, 2, 2], [50, 3, 5], [100, 5, 10], [200, 8, 15], [Infinity, 10, 20]
+    [5, 0, 1], [10, 1, 2], [20, 2, 4], [50, 3, 8], [100, 4, 15], [Infinity, 5, 20]
   ];
   const STEPS = TIERS.map((t) => t[2]).filter((n) => n > 1);
   const tierOf = (b) => TIERS.find((t) => b.e - b.s + 1 <= t[0]);
-  const shade = (n) => ({ 2: '#0E6A62', 5: '#0C5C55', 10: '#0A4D47', 15: '#083B37', 20: '#042725' }[n]); // 表头底色，一格天数越多越深
+  const shade = (n) => ({ 2: '#0E6A62', 4: '#0C5C55', 8: '#0A4D47', 15: '#083B37', 20: '#042725' }[n]); // 表头底色，一格天数越多越深
   function timeline(spans, from, to) {
     const cuts = new Set([from, to + 1]);
     for (const b of spans) for (const c of [b.s, b.e + 1]) if (c > from && c <= to) cuts.add(c);

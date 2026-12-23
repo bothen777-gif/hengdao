@@ -268,7 +268,7 @@ function drawAxis(sum, n, spans) {
   for (const el of [$('axis'), $('chart')]) { el.setAttribute('width', 0); el.setAttribute('height', 0); }
   const has = sum.days != null, start = (has ? sum.s : sum.s ?? E.today()) - 1, cols = E.timeline(spans, start, has ? sum.e + 1 : start + 2), need = cols.length, room = roomW();
   if (fit) dayW = Math.max(2, Math.min(60, room / need));
-  else if (auto) dayW = Math.max(11, Math.min(26, room / need)); // 打开时尽量让整张图在窗口里看全
+  else if (auto) dayW = Math.max(9, Math.min(26, room / need)); // 打开时尽量让整张图在窗口里看全
   while (cols.length * dayW < room - 0.01) { const l = cols[cols.length - 1]; cols.push({ d: l.d + l.n, n: 1 }); }
   const N = cols.length, W = need * dayW <= room + 0.01 ? room : N * dayW, H = Math.max((n + 1) * ROW, $('scroll').clientHeight - HEAD - (W > room + 0.01 ? 18 : 0)); // 要左右拖时给底部滚动条留位置
   const X = (d) => E.colPos(cols, d) * dayW, f = (v) => +v.toFixed(2);
@@ -282,7 +282,7 @@ function drawAxis(sum, n, spans) {
       const len = (j - i) * dayW, label = len > 84 ? `${d.y}年${d.m}月` : len > 34 ? `${d.m}月` : len > 24 ? `${d.m}月` : len >= 10 ? `${d.m}` : '', small = len <= 34;
       if (label) { ax += small ? `<text x="${f(x + len / 2)}" y="19" font-size="${len > 24 ? 11.5 : 11}" font-weight="600" text-anchor="middle" fill="#fff">${label}</text>` : `<text x="${f(x + 6)}" y="19" font-size="13" font-weight="600" fill="#fff">${label}</text>`; labels.push(small ? [x, x + len] : [x, x + 10 + label.length * 9.5]); }
       if (i) { ax += `<path d="M${x} 0V${HEAD}" stroke="#5FA8A1"/>`; bg += `<path d="M${x} 0V${H}" stroke="#B9C7CC"/>`; }
-    } else if (dayW >= 11) bg += `<path d="M${x} 0V${H}" stroke="#E3EAED"/>`;
+    } else if (dayW >= 9) bg += `<path d="M${x} 0V${H}" stroke="#E3EAED"/>`;
     if (five) { tint += `<rect data-n="${c.n}" x="${x}" y="28" width="${f(dayW + 0.5)}" height="28" fill="${E.shade(c.n)}"/>`; bg = `<rect x="${x}" width="${f(dayW + 0.5)}" height="${H}" fill="#EEF6F5"/>` + bg; }
     else if ((d.w === 0 || d.w === 6) && dayW >= 5) bg = `<rect x="${x}" width="${f(dayW)}" height="${H}" fill="#F3F7F8"/>` + bg;
     const mid = (i + 0.5) * dayW, daily = five || dayW >= 18 || dayW >= 14 || (d.d % 5 === 0 && d.d < 30);
