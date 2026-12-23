@@ -6,10 +6,16 @@ const crypto = require('crypto');
 const { buildWorkbook } = require('./excel');
 
 app.commandLine.appendSwitch('lang', 'zh-CN');
-if (process.env.HENGDAO_DATA) app.setPath('userData', process.env.HENGDAO_DATA); // 仅测试用
+const DEV_DATA = !app.isPackaged && process.env.HENGDAO_DATA;
+if (DEV_DATA) app.setPath('userData', DEV_DATA); // 仅开发测试用
 if (!app.requestSingleInstanceLock()) app.quit();
 
-let win = null;
+let win = null, license = null;
+const lic = () => license || (license = require('./license').create({
+  codeFile: path.join(app.getPath('userData'), 'license.key'),
+  trialFiles: [path.join(app.getPath('userData'), 'trial.dat'), path.join(DEV_DATA || process.env.LOCALAPPDATA || app.getPath('appData'), 'HengDaoState', 'trial.dat')]
+}));
+const unlocked = () => { if (lic().status().expired) throw new Error('试用期已到，激活后才能继续编辑和导出'); };
 const dir = () => { const d = path.join(app.getPath('userData'), 'projects'); fs.mkdirSync(d, { recursive: true }); return d; };
 const fileOf = (id) => {
   if (!/^[0-9a-f-]{36}$/.test(String(id))) throw new Error('项目编号无效');
@@ -48,9 +54,11 @@ handle('list', () => dir() && fs.readdirSync(dir()).filter((f) => f.endsWith('.j
   try { return { id, mtime: fs.statSync(full).mtimeMs, project: JSON.parse(fs.readFileSync(full, 'utf8')) }; }
   catch { return { id, mtime: 0, project: null }; }
 }).sort((a, b) => b.mtime - a.mtime));
-handle('create', (p) => { const id = crypto.randomUUID(); writeAtomic(fileOf(id), JSON.stringify(p, null, 1)); return id; });
-handle('save', (id, p) => { writeAtomic(fileOf(id), JSON.stringify(p, null, 1)); });
-ipcMain.on('save-sync', (e, id, p) => { try { writeAtomic(fileOf(id), JSON.stringify(p, null, 1)); e.returnValue = true; } catch { e.returnValue = false; } });
+handle('license', () => lic().status());
+handle('activate', (code) => lic().activate(code));
+handle('create', (p) => { unlocked(); const id = crypto.randomUUID(); writeAtomic(fileOf(id), JSON.stringify(p, null, 1)); return id; });
+handle('save', (id, p) => { unlocked(); writeAtomic(fileOf(id), JSON.stringify(p, null, 1)); });
+ipcMain.on('save-sync', (e, id, p) => { try { unlocked(); writeAtomic(fileOf(id), JSON.stringify(p, null, 1)); e.returnValue = true; } catch { e.returnValue = false; } });
 handle('remove', (id) => shell.trashItem(fileOf(id)));
 
 async function ask(name, ext, label) {
@@ -60,6 +68,7 @@ async function ask(name, ext, label) {
   return r.canceled ? null : r.filePath;
 }
 handle('export-file', async (p) => {
+  unlocked();
   const f = await ask(p.name, 'hdt', '横道图项目文件');
   if (f) writeAtomic(f, JSON.stringify(p, null, 1));
   return f;
@@ -71,12 +80,14 @@ handle('import-file', async () => {
   try { return JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8')); } catch { throw new Error('这个文件读不出来，不是横道图项目文件'); }
 });
 handle('export-excel', async (sheet) => {
+  unlocked();
   const f = await ask(sheet.title, 'xlsx', 'Excel 工作簿');
   if (!f) return null;
   fs.writeFileSync(f, Buffer.from(await buildWorkbook(sheet).xlsx.writeBuffer()));
   return f;
 });
 handle('export-pdf', async (title, html) => {
+  unlocked();
   const f = await ask(title, 'pdf', 'PDF 文件');
   if (!f) return null;
   const tmp = path.join(app.getPath('temp'), `hengdao-${crypto.randomUUID()}.html`);

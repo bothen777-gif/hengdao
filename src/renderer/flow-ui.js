@@ -108,4 +108,4 @@ function flowSheet() {
     params: { notes: [`组织方式：${r.type}`, `总工期：${r.terms || r.total + ' 天'}`], head: ['序号', '施工过程', ...seg, '间隔', '流水步距', '专业队'],
       body: fl.procs.map((p, i) => [i + 1, p.name, ...p.t, i < fl.procs.length - 1 ? p.gap || 0 : null, r.K[i], r.teams[i]]) } };
 }
-home();
+home().then(() => { if (L.expired) showLic(); });

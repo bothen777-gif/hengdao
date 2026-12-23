@@ -63,6 +63,26 @@ function ask({ title, text, input, ok, danger, kinds }) {
   });
 }
 
+/* ---------- 试用和激活 ---------- */
+let L = { activated: true, expired: false };
+async function checkLic() {
+  L = (await tryDo(() => api.license())) || L;
+  $('lic-btn').hidden = !L.expired; // 试用期内什么都不提示
+}
+function showLic() {
+  $('lic-m').value = L.machine || ''; $('lic-c').value = ''; $('lic-e').textContent = '';
+  if (!$('lic').open) $('lic').showModal();
+  $('lic-c').focus();
+}
+const locked = () => { if (L.expired) showLic(); return L.expired; };
+$('lic-btn').onclick = showLic; $('lic-no').onclick = () => $('lic').close();
+$('lic-copy').onclick = () => { $('lic-m').select(); document.execCommand('copy'); $('lic-copy').textContent = '已复制'; setTimeout(() => { $('lic-copy').textContent = '复制'; }, 1500); };
+$('lic').querySelector('form').onsubmit = async (e) => {
+  e.preventDefault();
+  if (!$('lic-c').value.trim()) { $('lic-e').textContent = '请先粘贴激活码'; return; }
+  try { L = await api.activate($('lic-c').value); await checkLic(); $('lic').close(); toast('激活成功，可以一直使用了'); } catch (x) { $('lic-e').textContent = x.message; }
+};
+
 /* ---------- 选日期 ---------- */
 let pickCb = null;
 function pick(anchor, value, cb) {
@@ -79,6 +99,7 @@ async function home() {
   await flush();
   P = null; pid = null;
   $('editor').hidden = true; $('home').hidden = false; document.title = '横道图 施工进度计划';
+  await checkLic();
   const list = (await tryDo(() => api.list())) || [], ul = $('projects');
   ul.replaceChildren();
   if (!list.length) ul.innerHTML = '<li class="empty">还没有项目，点右上角“新建项目”开始。</li>';
@@ -95,6 +116,7 @@ async function home() {
   }
 }
 $('new').onclick = async () => {
+  if (locked()) return;
   const name = await ask({ title: '新建项目', input: '', ok: '创建', kinds: true });
   if (!name) return;
   const kind = document.querySelector('#ask-k input:checked').value;
@@ -102,7 +124,7 @@ $('new').onclick = async () => {
   const p = { name, kind, tasks: [], ...(kind === 'flow' ? { flow: { start: E.today(), segs: b.length, names: b, mode: 'single', procs: [] } } : {}) }, id = await tryDo(() => api.create(E.serialize(p)));
   if (id) open(id, p);
 };
-$('import').onclick = () => tryDo(async () => {
+$('import').onclick = () => locked() || tryDo(async () => {
   const raw = await api.importFile(); if (!raw) return;
   const p = E.normalize(raw); open(await api.create(E.serialize(p)), p);
 });
@@ -124,6 +146,7 @@ addEventListener('beforeunload', () => {
 });
 const snap = () => JSON.stringify(P);
 function change(fn) { // fn 返回错误文字则放弃
+  if (locked()) { render(); return false; }
   const before = snap(), err = fn();
   if (err) { P = JSON.parse(before); render(); toast(err, { err: true }); return false; }
   if (snap() !== before) { undo.push(before); if (undo.length > 200) undo.shift(); redo = []; touch(); }
@@ -301,6 +324,7 @@ let D = null; // {t 草稿, isNew, at, blocked}
 const draftTasks = () => { if (!D.isNew) return P.tasks.map((x) => (x.id === D.t.id ? D.t : x)); const a = [...P.tasks]; a.splice(D.at, 0, D.t); return a; };
 const draftR = () => E.schedule(draftTasks()).get(D.t.id);
 function editTask(id, at) {
+  if (locked()) return;
   const src = id && P.tasks.find((t) => t.id === id);
   D = src ? { t: structuredClone(src), isNew: false, at: P.tasks.indexOf(src) } : { t: { id: uid(), name: '', start: null, end: null, duration: null, preds: [] }, isNew: true, at: at ?? P.tasks.length };
   D.blocked = E.dependents(P.tasks, D.t.id); D.err = null;
@@ -393,7 +417,7 @@ function sheet() {
   return { title: /横道图|进度/.test(P.name) ? P.name : P.name + '施工进度横道图', s: sum.s, e: sum.days ? sum.e : null,
     rows: P.tasks.map((t) => { const r = sch.get(t.id); return { name: t.name, s: r.s, e: r.e, d: r.d, links: t.preds.map((p) => ({ row: P.tasks.findIndex((x) => x.id === p.id), type: p.type, lag: p.lag })) }; }) };
 }
-async function doExport(fn) { const f = await tryDo(fn); if (f) toast('导出好了', { act: '打开所在文件夹', fn: () => tryDo(() => api.reveal(f)) }); }
+async function doExport(fn) { if (locked()) return; const f = await tryDo(fn); if (f) toast('导出好了', { act: '打开所在文件夹', fn: () => tryDo(() => api.reveal(f)) }); }
 const pdf = (paper) => { const s = sheet(); return doExport(() => api.exportPdf(s.title, buildPrintHTML({ ...s, paper }))); };
 $('export').onclick = () => {
   const isFlow = P.kind === 'flow', off = isFlow ? !flowCalc.done : !P.tasks.length;

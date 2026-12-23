@@ -2,3 +2,8 @@ node_modules/
 dist/
 test-out/
 *.log
+
+# 私钥和激活码生成器绝不能进仓库
+*私钥*
+*激活码生成器*
+*private*

@@ -26,6 +26,7 @@
   <header class="home-head">
     <div><h1>施工进度横道图</h1><p>新建项目时选横道图或流水施工，填上数据，进度图自动画出来。</p></div>
     <div class="acts">
+      <button class="btn warn" id="lic-btn" hidden>试用已到期，点此激活</button>
       <button class="btn" id="import"><svg><use href="#i-open"/></svg>打开项目文件</button>
       <button class="btn primary" id="new"><svg><use href="#i-plus"/></svg>新建项目</button>
     </div>
@@ -95,6 +96,13 @@
     <label><input type="radio" name="kind" value="flow"><b>流水施工</b><span>按施工段和流水节拍，自动算步距和工期</span></label>
   </fieldset><label id="ask-l">项目名称<input id="ask-i" maxlength="100" autocomplete="off"></label>
   <footer><button type="button" class="btn" id="ask-no">取消</button><button type="submit" class="btn primary" id="ask-ok"></button></footer>
+</form></dialog>
+<dialog id="lic" aria-labelledby="lic-h"><form method="dialog" novalidate>
+  <h2 id="lic-h">30 天试用已到期</h2><p>已有的项目还能打开看，激活后才能继续编辑、新建和导出。把机器码发给软件作者，换取激活码。</p>
+  <label>这台电脑的机器码<span class="mc"><input id="lic-m" readonly><button type="button" class="btn" id="lic-copy">复制</button></span></label>
+  <label>激活码<textarea id="lic-c" rows="3" spellcheck="false" placeholder="把激活码粘贴到这里"></textarea></label>
+  <p id="lic-e" role="alert"></p>
+  <footer><button type="button" class="btn" id="lic-no">先看看项目</button><button type="submit" class="btn primary" id="lic-ok">激活</button></footer>
 </form></dialog>
 <div id="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
