@@ -1,7 +1,7 @@
 {
   "name": "hengdao",
   "productName": "HengDao",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "横道图：施工进度计划软件，填日期和工期自动生成横道，支持 FS/SS/FF 前置工作和流水施工，导出 Excel 和 PDF",
   "main": "src/main.js",
   "author": "HengDao",

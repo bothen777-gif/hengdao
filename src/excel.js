@@ -1,7 +1,7 @@
 'use strict';
 // 导出的表是“活的”：结束日期是公式，横道是条件格式，在 Excel/WPS 里改开始日期或工期，横道会跟着变
 const ExcelJS = require('exceljs');
-const { timeline, colPos, shade } = require('./engine');
+const { STEPS, timeline, colPos, shade } = require('./engine');
 const DAY = 86400000;
 const FONT = '微软雅黑';
 const date = (n) => (n == null ? null : new Date(n * DAY));
@@ -11,7 +11,7 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params })
   wb.creator = '横道图';
   const ws = wb.addWorksheet('横道图', { views: [{ state: 'frozen', xSplit: 5, ySplit: 5, showGridLines: false }] });
   const days = s == null || e == null ? 0 : e - s + 1;
-  const cs = days ? timeline(rows.flatMap((r) => r.bars || (r.s != null && r.e != null ? [r] : [])), s, e) : [], col = (d) => 6 + colPos(cs, d), steps = [3, 5, 10, 20].filter((n) => cs.some((c) => c.n === n));
+  const cs = days ? timeline(rows.flatMap((r) => r.bars || (r.s != null && r.e != null ? [r] : [])), s, e) : [], col = (d) => 6 + colPos(cs, d), steps = STEPS.filter((n) => cs.some((c) => c.n === n));
   if (cs.length > 3000) throw new Error('时间太长，Excel 放不下这么多列');
   const lastCol = 5 + Math.max(cs.length, 1);
   const first = 6, per = rows.some((r) => r.bars) ? 2 : 1, last = 5 + Math.max(rows.length * per, 1); // 流水施工每个过程占两行，细线高低错开

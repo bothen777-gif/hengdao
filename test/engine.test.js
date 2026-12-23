@@ -49,21 +49,19 @@ test('前置缺日期则等待；循环不死机；循环候选被识别', () =>
   const chain = [a, T('b', { preds: [link('FS')] }), T('c', { preds: [link('SS', 0, 'b')] })];
   assert.deepEqual([...E.dependents(chain, 'a')], ['b', 'c']);
 });
-test('分格：20 天以内按天；以上头尾各三天按天，中间 5 天、10 天一格，零头放尾巴', () => {
+test('分格六档：头尾单天，中间并格，零头甩后边', () => {
   const s = D('2027-01-01'), one = (d) => { const c = E.timeline([{ s, e: s + d - 1 }], s, s + d - 1), out = []; assert.equal(c.reduce((n, x) => n + x.n, 0), d); for (const x of c) { const l = out[out.length - 1]; if (l && l[1] === x.n) l[0]++; else out.push([1, x.n]); } return out.map((x) => x.join('×')).join(' '); };
-  assert.equal(one(9), '9×1'); assert.equal(one(20), '20×1'); assert.equal(one(21), '3×1 3×5 3×1'); assert.equal(one(22), '3×1 3×5 4×1'); assert.equal(one(36), '3×1 6×5 3×1');
-  assert.equal(one(50), '3×1 8×5 7×1'); assert.equal(one(100), '3×1 18×5 7×1'); assert.equal(one(106), '3×1 10×10 3×1'); assert.equal(one(124), '3×1 11×10 1×5 1×3 3×1'); assert.equal(one(200), '3×1 19×10 1×3 4×1'); assert.equal(one(201), '3×1 9×20 3×5 3×1'); assert.equal(one(260), '3×1 12×20 2×5 1×3 4×1');
-  const two = E.timeline([{ s, e: s + 249 }, { s: s + 23, e: s + 72 }], s, s + 249); // 搭接：250 天和 50 天的，重叠处按 50 天那道的 5 天一格
-  assert.deepEqual(two.map((x) => x.n), [1, 1, 1, 20, 1, 1, 1, ...Array(8).fill(5), ...Array(7).fill(1), ...Array(8).fill(20), 5, 5, 3, ...Array(4).fill(1)]);
-  const c = E.timeline([{ s, e: s + 119 }, { s: s + 23, e: s + 32 }], s, s + 119); // 长工序中间插了一道 10 天的
-  assert.deepEqual(c.map((x) => x.n), [1, 1, 1, 10, 10, ...Array(10).fill(1), ...Array(8).fill(10), 3, ...Array(4).fill(1)]);
+  const want = { 1: '1×1', 10: '10×1', 11: '2×1 3×2 3×1', 13: '2×1 4×2 3×1', 20: '2×1 8×2 2×1', 21: '3×1 3×5 3×1', 33: '3×1 5×5 5×1', 50: '3×1 8×5 7×1', 51: '5×1 4×10 6×1', 100: '5×1 9×10 5×1', 101: '8×1 5×15 18×1', 124: '8×1 7×15 11×1', 200: '8×1 12×15 12×1', 201: '10×1 9×20 11×1', 260: '10×1 12×20 10×1' };
+  for (const [d, w] of Object.entries(want)) assert.equal(one(+d), w, d + ' 天');
+  const c = E.timeline([{ s, e: s + 249 }, { s: s + 40, e: s + 79 }], s, s + 249); // 搭接：250 天和 40 天的，重叠处按 40 天那道的 5 天一格
+  assert.deepEqual(c.map((x) => x.n), [...Array(10).fill(1), 20, ...Array(10).fill(1), 1, 1, 1, ...Array(6).fill(5), ...Array(7).fill(1), ...Array(8).fill(20), ...Array(10).fill(1)]);
 });
 test('照用户的例子：横道两端落在格子边上', () => {
   const b = (s, e) => ({ s: D(s), e: D(e) }), sp = [b('2026-12-27', '2026-12-29'), b('2026-12-30', '2027-01-03'), b('2027-01-02', '2027-04-11'), b('2027-04-12', '2027-04-17')];
-  const c = E.timeline(sp, sp[0].s, sp[3].e), big = c.filter((x) => x.n === 5);
-  assert.equal(big.length, 18); assert.equal(c.length, 6 + 3 + 18 + 7 + 6); assert.equal(E.toISO(big[0].d), '2027-01-05'); assert.equal(c.reduce((n, x) => n + x.n, 0), 112);
+  const c = E.timeline(sp, sp[0].s, sp[3].e), big = c.filter((x) => x.n === 10);
+  assert.equal(big.length, 9); assert.equal(c.length, 6 + 5 + 9 + 5 + 6); assert.equal(E.toISO(big[0].d), '2027-01-07'); assert.equal(c.reduce((n, x) => n + x.n, 0), 112);
   for (const x of sp) { assert.ok(Number.isInteger(E.colPos(c, x.s))); assert.ok(Number.isInteger(E.colPos(c, x.e + 1))); }
-  assert.equal(E.colPos(c, sp[0].s - 2), -2); assert.equal(E.colPos(c, sp[3].e + 3), 40 + 2);
+  assert.equal(E.colPos(c, sp[0].s - 2), -2); assert.equal(E.colPos(c, sp[3].e + 3), 31 + 2);
 });
 test('删除前置后保留算出的日期', () => {
   const ts = E.removeTask([a, T('b', { duration: 2, preds: [link('FS')] })], 'a');

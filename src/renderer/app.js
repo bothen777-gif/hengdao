@@ -270,7 +270,7 @@ function drawAxis(sum, n, spans) {
   if (fit) dayW = Math.max(2, Math.min(60, room / need));
   else if (auto) dayW = Math.max(11, Math.min(26, room / need)); // 打开时尽量让整张图在窗口里看全
   while (cols.length * dayW < room - 0.01) { const l = cols[cols.length - 1]; cols.push({ d: l.d + l.n, n: 1 }); }
-  const N = cols.length, W = need * dayW <= room + 0.01 ? room : N * dayW, H = Math.max((n + 1) * ROW, $('scroll').clientHeight - HEAD);
+  const N = cols.length, W = need * dayW <= room + 0.01 ? room : N * dayW, H = Math.max((n + 1) * ROW, $('scroll').clientHeight - HEAD - (W > room + 0.01 ? 18 : 0)); // 要左右拖时给底部滚动条留位置
   const X = (d) => E.colPos(cols, d) * dayW, f = (v) => +v.toFixed(2);
   const newMonth = (i) => i === 0 || E.parts(cols[i].d).m !== E.parts(cols[i - 1].d).m;
   let ax = '', bg = '', tint = '', lastNum = -99;
@@ -293,7 +293,7 @@ function drawAxis(sum, n, spans) {
     const put = (t, w) => { for (let x = i * dayW + 4; x + w <= j * dayW; x += 4) if (!labels.some(([a, z]) => x < z + 6 && x + w > a - 6)) { ax += `<text x="${f(x)}" y="19" font-size="11.5" fill="#FFD9B0">${t}</text>`; labels.push([x, x + w]); return true; } };
     put(`每格${cols[i].n}天`, cols[i].n > 9 ? 54 : 46) || put(`${cols[i].n}天`, cols[i].n > 9 ? 26 : 20);
   }
-  $('h-step').innerHTML = [3, 5, 10, 20].filter((k) => cols.some((c) => c.n === k)).map((k, i) => `<i style="background:${E.shade(k)}"></i>${i ? '' : '每格'}${k}天`).join(' ');
+  $('h-step').innerHTML = E.STEPS.filter((k) => cols.some((c) => c.n === k)).map((k, i, a) => `<i style="background:${E.shade(k)}"></i>${i || a.length > 3 ? '' : '每格'}${k}天`).join(' ');
   for (let i = 1; i <= n + 1; i++) bg += `<path d="M0 ${i * ROW - 0.5}H${f(W)}" stroke="#DCE4E7"/>`;
   const set = (el, h, html) => { el.setAttribute('width', f(W)); el.setAttribute('height', h); el.innerHTML = html; };
   return { X, f, show: (html) => { set($('axis'), HEAD, tint + ax); set($('chart'), H, bg + html); box.scrollLeft = left; box.scrollTop = top; keepLabels(); } };

@@ -142,13 +142,14 @@
     return { s, e, days: s != null && e != null ? e - s + 1 : null };
   }
 
-  // 时间轴的格子。工序不超过 20 天全部按天；21～100 天头三天、尾三天按天，中间 5 天一格；超过 100 天中间 10 天一格；超过 200 天中间 20 天一格。
-  // 中间凑不满一格的零头放在尾巴上：10 天、20 天一格的先排 5 天一格、再排 3 天一格，还剩的按天；5 天一格的零头直接按天。
-  // 几道工序同时在干时，按最短的那道分格，且每道的头尾三天都按天；
-  // 有工序开工、完工的地方断开，横道两端因此总是落在格子边上。
-  const EDGE = 3;
-  const stepOf = (days) => (days > 200 ? 20 : days > 100 ? 10 : days > 20 ? 5 : 1);
-  const shade = (n) => ({ 3: '#0E6961', 5: '#0C5C55', 10: '#08443F', 20: '#042B28' }[n]); // 表头底色，一格天数越多越深
+  // 时间轴的格子，按工期分档：头尾各留几天按单天，中间几天一格；中间凑不满一格的零头甩到后边按单天。
+  // 几道工序同时在干时，谁的格小按谁的；有工序开工、完工的地方断开，横道两端因此总是落在格子边上。
+  const TIERS = [ // [工期不超过, 头尾各几天, 中间几天一格]
+    [10, 0, 1], [20, 2, 2], [50, 3, 5], [100, 5, 10], [200, 8, 15], [Infinity, 10, 20]
+  ];
+  const STEPS = TIERS.map((t) => t[2]).filter((n) => n > 1);
+  const tierOf = (b) => TIERS.find((t) => b.e - b.s + 1 <= t[0]);
+  const shade = (n) => ({ 2: '#0E6A62', 5: '#0C5C55', 10: '#0A4D47', 15: '#083B37', 20: '#042725' }[n]); // 表头底色，一格天数越多越深
   function timeline(spans, from, to) {
     const cuts = new Set([from, to + 1]);
     for (const b of spans) for (const c of [b.s, b.e + 1]) if (c > from && c <= to) cuts.add(c);
@@ -156,10 +157,10 @@
     for (let i = 0; i + 1 < at.length; i++) {
       const a = at[i], z = at[i + 1], on = spans.filter((b) => b.s <= a && b.e >= z - 1);
       let d = a;
-      const n = on.length ? Math.min(...on.map((b) => stepOf(b.e - b.s + 1))) : 1;
+      const n = on.length ? Math.min(...on.map((b) => tierOf(b)[2])) : 1;
       if (n > 1) {
-        const lo = Math.max(a, ...on.map((b) => b.s + EDGE)), hi = Math.min(z, ...on.map((b) => b.e + 1 - EDGE));
-        if (lo + n <= hi) { for (; d < lo; d++) cols.push({ d, n: 1 }); for (const k of n > 5 ? [n, 5, 3] : [n]) for (; d + k <= hi; d += k) cols.push({ d, n: k }); }
+        const lo = Math.max(a, ...on.map((b) => b.s + tierOf(b)[1])), hi = Math.min(z, ...on.map((b) => b.e + 1 - tierOf(b)[1]));
+        if (lo + n <= hi) { for (; d < lo; d++) cols.push({ d, n: 1 }); for (; d + n <= hi; d += n) cols.push({ d, n }); }
       }
       for (; d < z; d++) cols.push({ d, n: 1 });
     }
@@ -213,5 +214,5 @@
       tasks: p.tasks.map((t) => ({ id: t.id, name: t.name, start: toISO(t.start) || null, end: toISO(t.end) || null, duration: t.duration || null, ...(t.color ? { color: t.color } : {}), preds: t.preds })) };
   }
 
-  return { DAY, TYPES, MAX_DURATION, ymd, parts, toISO, today, parseDate, timeline, colPos, shade, schedule, dependents, setField, removeTask, summary, predText, normalize, serialize };
+  return { DAY, TYPES, MAX_DURATION, ymd, parts, toISO, today, parseDate, STEPS, timeline, colPos, shade, schedule, dependents, setField, removeTask, summary, predText, normalize, serialize };
 });
