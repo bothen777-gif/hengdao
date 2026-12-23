@@ -4,13 +4,14 @@
   const E = window.Engine;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const width = (s) => [...s].reduce((n, c) => n + (c.charCodeAt(0) > 255 ? 1 : 0.56), 0);
+  window.stepLabel = (r) => `K=${r.k}` + (r.gap ? (r.gap > 0 ? ' 间歇' : ' 搭接') + Math.abs(r.gap) : '');
   function clip(s, max) {
     if (width(s) <= max) return s;
     let out = '';
     for (const c of s) { if (width(out + c) > max - 1) break; out += c; }
     return out + '…';
   }
-  window.buildPrintHTML = function ({ title, rows, s, e, paper }) {
+  window.buildPrintHTML = function ({ title, rows, s, e, paper, nameHead = '施工工序' }) {
     const A3 = paper === 'A3';
     const W = A3 ? 420 : 297, H = A3 ? 297 : 210, M = 10, k = A3 ? 1 : 0.8;
     const cols = [11, 48, 23, 23, 12].map((x) => x * k);
@@ -36,7 +37,7 @@
       });
       g += `<rect x="${M}" y="${f(top)}" width="${W - M * 2}" height="${f(headH * 2)}" fill="#0F766E"/>`;
       let x = M;
-      ['序号', '施工工序', '开始日期', '结束日期', '工期'].forEach((h, i) => { g += text(x + cols[i] / 2, top + headH, h, 3.4 * k, C + ' fill="#fff" font-weight="600"'); x += cols[i]; });
+      ['序号', nameHead, '开始日期', '结束日期', '工期'].forEach((h, i) => { g += text(x + cols[i] / 2, top + headH, h, 3.4 * k, C + ' fill="#fff" font-weight="600"'); x += cols[i]; });
       for (let i = 0; i < days; i++) {
         const d = E.parts(s + i), dx = x0 + i * dw;
         if (d.w === 0 || d.w === 6) g += `<rect x="${f(dx)}" y="${f(y1)}" width="${f(dw)}" height="${f(yb - y1)}" fill="#F1F5F6"/>`;
@@ -57,7 +58,17 @@
           g += j === 1 ? text(cx + 1.5 * k, c, clip(t, (cols[1] - 3 * k) / z), z, 'fill="#1B2B30"') : text(cx + cols[j] / 2, c, t, z, C + ' fill="#1B2B30"');
           cx += cols[j];
         });
-        if (r.s != null && r.e != null) g += `<rect x="${f(x0 + (r.s - s) * dw)}" y="${f(y + rowH * 0.24)}" width="${f((r.e - r.s + 1) * dw)}" height="${f(rowH * 0.52)}" rx="${f(Math.min(0.7 * k, dw / 3))}" fill="#14A394"/>`;
+        if (r.bars) {
+          for (const b of r.bars) {
+            const bx = x0 + (b.s - s) * dw, bw = (b.e - b.s + 1) * dw, sz = Math.min(3 * k, bw * 0.8);
+            g += `<rect x="${f(bx)}" y="${f(y + rowH * 0.2)}" width="${f(bw)}" height="${f(rowH * 0.6)}" fill="${b.seg % 2 ? '#14A394' : '#8AD6CD'}" stroke="#fff" stroke-width="0.2"/>` + (sz > 1.2 ? text(bx + bw / 2, c, b.seg, sz, C + ' font-weight="600" fill="#06302C"') : '');
+          }
+          if (r.from != null && r.s > r.from) {
+            const a = x0 + (r.from - s) * dw, z = x0 + (r.s - s) * dw, lab = stepLabel(r), fs = 2.5 * k;
+            g += lines(a, c + rowH * 0.18, z, c + rowH * 0.18, '#EA580C', 0.25) + lines(a, c, a, c + rowH * 0.36, '#EA580C', 0.25);
+            if (width(lab) * fs < z - a - 0.5) g += text((a + z) / 2, c - rowH * 0.12, lab, fs, C + ' fill="#B93F06"');
+          }
+        } else if (r.s != null && r.e != null) g += `<rect x="${f(x0 + (r.s - s) * dw)}" y="${f(y + rowH * 0.24)}" width="${f((r.e - r.s + 1) * dw)}" height="${f(rowH * 0.52)}" rx="${f(Math.min(0.7 * k, dw / 3))}" fill="#14A394"/>`;
         g += lines(M, y + rowH, W - M, y + rowH);
       });
       x = M; for (const w of [0, ...cols]) { x += w; g += lines(x, y1, x, yb); }

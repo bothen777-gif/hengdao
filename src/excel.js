@@ -5,7 +5,7 @@ const DAY = 86400000;
 const FONT = '微软雅黑';
 const date = (n) => (n == null ? null : new Date(n * DAY));
 
-function buildWorkbook({ title, rows, s, e }) {
+function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params }) {
   const wb = new ExcelJS.Workbook();
   wb.creator = '横道图';
   const ws = wb.addWorksheet('横道图', { views: [{ state: 'frozen', xSplit: 5, ySplit: 5, showGridLines: false }] });
@@ -37,7 +37,7 @@ function buildWorkbook({ title, rows, s, e }) {
     cell.value = v; if (fmt) cell.numFmt = fmt;
     Object.assign(cell, { font: { name: FONT, size: c > 5 && r === 5 ? 8 : 10, bold: r === 4 || c <= 5, color: { argb: 'FFFFFFFF' } }, fill: fill('FF0F766E'), alignment: mid, border: box });
   };
-  ['序号', '施工工序', '开始日期', '结束日期', '工期'].forEach((h, i) => { head(4, i + 1, h); head(5, i + 1, null); ws.mergeCells(4, i + 1, 5, i + 1); });
+  ['序号', nameHead, '开始日期', '结束日期', '工期'].forEach((h, i) => { head(4, i + 1, h); head(5, i + 1, null); ws.mergeCells(4, i + 1, 5, i + 1); });
   let from = 6;
   for (let i = 0; i < days; i++) {
     const d = date(s + i), c = 6 + i;
@@ -52,7 +52,7 @@ function buildWorkbook({ title, rows, s, e }) {
   rows.forEach((r, i) => {
     const n = first + i;
     ws.getRow(n).height = 22;
-    const end = r.s != null && r.d ? { formula: `C${n}+E${n}-1`, result: date(r.e) } : date(r.e);
+    const end = r.s != null && r.d && !r.bars ? { formula: `C${n}+E${n}-1`, result: date(r.e) } : date(r.e);
     // 有前置的工序，开始日期也写成公式，在 Excel 里改前面的工序，后面的跟着联动
     const links = (r.links || []).map(({ row, type, lag }) => {
       const q = first + row, k = (v) => (v ? (v > 0 ? '+' : '') + v : '');
@@ -67,7 +67,26 @@ function buildWorkbook({ title, rows, s, e }) {
     });
     for (let c = 6; c < 6 + days; c++) ws.getCell(n, c).border = box;
   });
-  if (days && rows.length) {
+  rows.forEach((r, i) => (r.bars || []).forEach((b) => {
+    for (let d = b.s; d <= b.e; d++) ws.getCell(first + i, 6 + d - s).fill = fill(b.seg % 2 ? 'FF14A394' : 'FF8AD6CD');
+    const c = ws.getCell(first + i, 6 + b.s - s);
+    if (b.e > b.s) ws.mergeCells(first + i, 6 + b.s - s, first + i, 6 + b.e - s);
+    Object.assign(c, { value: b.seg, font: { name: FONT, size: 9, bold: true, color: { argb: 'FF06302C' } }, alignment: mid });
+  }));
+  if (params) {
+    const w2 = wb.addWorksheet('流水参数', { views: [{ showGridLines: false }] });
+    w2.addRow([title]).font = { name: FONT, size: 14, bold: true };
+    for (const n of params.notes) w2.addRow([n]).font = { name: FONT, size: 10 };
+    w2.addRow([]);
+    [params.head, ...params.body].forEach((row, i) => {
+      const x = w2.addRow(row);
+      x.height = 21;
+      row.forEach((_, k) => Object.assign(x.getCell(k + 1), { font: { name: FONT, size: 10, bold: !i, color: { argb: i ? 'FF1B2B30' : 'FFFFFFFF' } }, alignment: k === 1 && i ? { vertical: 'middle', indent: 1 } : mid, border: box, ...(i ? {} : { fill: fill('FF0F766E') }) }));
+    });
+    params.head.forEach((h, k) => { w2.getColumn(k + 1).width = k === 1 ? 26 : k > 1 && k < params.head.length - 3 ? 8 : k ? 13 : 7; });
+    w2.pageSetup = { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+  }
+  if (days && rows.length && !params) {
     ws.addConditionalFormatting({
       ref: `F${first}:${ws.getColumn(lastCol).letter}${last}`,
       rules: [{ type: 'expression', priority: 1, formulae: [`AND($C${first}<>"",$D${first}<>"",F$5>=$C${first},F$5<=$D${first})`],

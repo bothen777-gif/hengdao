@@ -24,7 +24,7 @@
 
 <main id="home">
   <header class="home-head">
-    <div><h1>施工进度横道图</h1><p>新建一个项目，填上工序、日期和工期，横道自动画出来。</p></div>
+    <div><h1>施工进度横道图</h1><p>新建项目时选横道图或流水施工，填上数据，进度图自动画出来。</p></div>
     <div class="acts">
       <button class="btn" id="import"><svg><use href="#i-open"/></svg>打开项目文件</button>
       <button class="btn primary" id="new"><svg><use href="#i-plus"/></svg>新建项目</button>
@@ -42,7 +42,7 @@
       <button class="btn icon" id="undo" aria-label="撤销" title="撤销 (Ctrl+Z)"><svg><use href="#i-undo"/></svg></button>
       <button class="btn icon" id="redo" aria-label="重做" title="重做 (Ctrl+Y)"><svg><use href="#i-redo"/></svg></button>
       <span class="sep"></span>
-      <button class="btn icon" id="links" aria-label="显示工序连线" title="显示工序连线" aria-pressed="true"><svg><use href="#i-link"/></svg></button>
+      <button class="btn icon" id="links" aria-label="显示连线和步距" title="显示连线和步距" aria-pressed="true"><svg><use href="#i-link"/></svg></button>
       <button class="btn icon" id="zout" aria-label="缩小日期" title="缩小日期"><svg><use href="#i-minus"/></svg></button>
       <button class="btn" id="zfit" title="整个工期正好铺满窗口">适应窗口</button>
       <button class="btn icon" id="zin" aria-label="放大日期" title="放大日期"><svg><use href="#i-plus"/></svg></button>
@@ -50,9 +50,18 @@
       <button class="btn primary" id="export" aria-haspopup="menu"><svg><use href="#i-down"/></svg>导出</button>
     </div>
   </header>
+  <section id="flow" hidden aria-label="流水参数">
+    <div class="strip">
+      <label>开始日期<span class="date"><input id="w-start" autocomplete="off"><button type="button" tabindex="-1" aria-label="选日期"><svg><use href="#i-cal"/></svg></button></span></label>
+      <label>施工段数<span class="num"><button type="button" class="btn icon" id="w-less" aria-label="减少一段"><svg><use href="#i-minus"/></svg></button><input id="w-segs" inputmode="numeric" autocomplete="off"><button type="button" class="btn icon" id="w-more" aria-label="增加一段"><svg><use href="#i-plus"/></svg></button></span></label>
+      <label>组织方式<select id="w-mode"><option value="single">一般流水（每个过程一个队）</option><option value="multi">成倍节拍（自动增加专业队）</option></select></label>
+      <div id="w-res" role="status"><b></b><span></span></div>
+    </div>
+    <div class="twrap"><table id="w-table"></table></div>
+  </section>
   <div id="scroll">
     <div class="line head">
-      <div class="left"><span>序号</span><span class="l">施工工序</span><span>开始日期</span><span>结束日期</span><span>工期</span></div>
+      <div class="left"><span>序号</span><span class="l" id="h-name">施工工序</span><span>开始日期</span><span>结束日期</span><span>工期</span></div>
       <svg id="axis" aria-hidden="true"></svg>
     </div>
     <div class="line body">
@@ -81,12 +90,15 @@
 </form></dialog>
 
 <dialog id="ask" aria-labelledby="ask-h"><form method="dialog" novalidate>
-  <h2 id="ask-h"></h2><p id="ask-p"></p><label id="ask-l">项目名称<input id="ask-i" maxlength="100" autocomplete="off"></label>
+  <h2 id="ask-h"></h2><p id="ask-p"></p><fieldset id="ask-k"><legend>项目类型</legend>
+    <label><input type="radio" name="kind" value="gantt" checked><b>横道图</b><span>按工序填日期和工期，可设前置工作</span></label>
+    <label><input type="radio" name="kind" value="flow"><b>流水施工</b><span>按施工段和流水节拍，自动算步距和工期</span></label>
+  </fieldset><label id="ask-l">项目名称<input id="ask-i" maxlength="100" autocomplete="off"></label>
   <footer><button type="button" class="btn" id="ask-no">取消</button><button type="submit" class="btn primary" id="ask-ok"></button></footer>
 </form></dialog>
 <div id="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <input type="date" id="picker" tabindex="-1" aria-hidden="true">
-<script src="../engine.js"></script><script src="print.js"></script><script src="app.js"></script>
+<script src="../flow.js"></script><script src="../engine.js"></script><script src="print.js"></script><script src="app.js"></script><script src="flow-ui.js"></script>
 </body>
 </html>

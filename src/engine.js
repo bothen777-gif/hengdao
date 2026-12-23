@@ -1,8 +1,8 @@
 /* 进度计算核心：纯函数，界面、测试共用。日期内部用“天序号”（1970-01-01 起的整数天）。 */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.Engine = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./flow'));
+  else root.Engine = factory(root.Flow);
+})(typeof self !== 'undefined' ? self : this, function (Flow) {
   'use strict';
   const DAY = 86400000;
   const MAX_DURATION = 3650;
@@ -170,10 +170,12 @@
       };
     });
     for (const t of tasks) t.preds = t.preds.filter((p, i, a) => p.id !== t.id && seen.has(p.id) && a.findIndex((x) => x.id === p.id) === i);
-    return { name: String(raw.name || '未命名项目').slice(0, 100), tasks };
+    const kind = raw.kind === 'flow' ? 'flow' : 'gantt';
+    return { name: String(raw.name || '未命名项目').slice(0, 100), kind, tasks, ...(kind === 'flow' ? { flow: Flow.normalize(raw.flow, parseDate, today()) } : {}) };
   }
   function serialize(p) {
-    return { format: 'hengdao', version: 1, name: p.name,
+    return { format: 'hengdao', version: 1, name: p.name, kind: p.kind || 'gantt',
+      ...(p.kind === 'flow' ? { flow: { ...p.flow, start: toISO(p.flow.start) } } : {}),
       tasks: p.tasks.map((t) => ({ id: t.id, name: t.name, start: toISO(t.start) || null, end: toISO(t.end) || null, duration: t.duration || null, preds: t.preds })) };
   }
 

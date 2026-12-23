@@ -49,5 +49,23 @@ const S = [['土方开挖','6-1','6-3',3],['基础处理','6-2','6-4',3],['基�
   // 没失焦就关窗口，重开后数据还在
   await w.fill('.r:nth-child(1) [data-f=duration]', '7'); await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close()).catch(() => {}); await new Promise((r) => setTimeout(r, 1500)); await app.close().catch(() => {});
   [app, w] = await launch(); await w.waitForSelector('.go'); await shot('10-home'); await w.click('.go'); assert.equal(await val(1, 'duration'), '7'); assert.match(await w.textContent('.r:nth-child(3) small'), /1FS，2FS\+1天/);
+  // 流水施工
+  await w.click('#back'); await w.click('#new'); await w.fill('#ask-i', '一号楼基础'); await w.click('#ask-k label:nth-of-type(2)'); await shot('11-new'); await w.click('#ask-ok');
+  await w.waitForSelector('#w-table'); await w.fill('#w-start', '2026-3-2'); await w.keyboard.press('Enter');
+  const names = ['挖土方', '做垫层', '砌基础', '回填土'], rh = ['2 3 2 1', '3 2 4 2', '3 4 2 3', '2'];
+  for (let i = 0; i < 4; i++) { await w.click('.addp'); await w.keyboard.type(names[i]); await w.keyboard.press('Tab'); await w.keyboard.type(rh[i]); await w.keyboard.press('Tab'); }
+  const res = () => w.textContent('#w-res'); assert.match(await res(), /无节奏.*2 \+ 3 \+ 6\) \+ 8 = 19 天/);
+  assert.equal(await w.textContent('#st-e'), '2026-03-20'); await shot('12-flow');
+  await w.fill('#w-table tbody tr:nth-child(2) td:nth-last-child(3) input', '2'); await w.keyboard.press('Enter'); assert.equal(await w.textContent('#st-d'), '21 天');
+  await app.evaluate(({ dialog }, d) => { dialog.showSaveDialog = async (_w, o) => ({ canceled: false, filePath: d + '/flow-' + (global.n = (global.n || 0) + 1) + '.' + o.filters[0].extensions[0] }); }, path.resolve(out));
+  for (const k of [1, 2, 4]) { await w.click('#export'); await w.click(`#menu button:nth-child(${k})`); await w.waitForSelector('#toast button'); assert.match(await w.textContent('#toast'), /导出好了/); await w.evaluate(() => { document.getElementById('toast').hidden = true; }); }
+  await w.selectOption('#w-mode', 'multi'); assert.match(await res(), /先按一般流水/);
+  const row = (i, v) => w.fill(`#w-table tbody tr:nth-child(${i}) td:nth-child(3) input`, v);
+  await w.fill('#w-table tbody tr:nth-child(2) td:nth-last-child(3) input', '0'); await w.click('#w-table tbody tr:nth-child(4) .no'); await w.click('#menu .del');
+  await w.click('#w-more'); await w.click('#w-more'); assert.equal(await w.inputValue('#w-segs'), '6');
+  await row(1, '6 6 6 6 6 6'); await row(2, '4 4 4 4 4 4'); await row(3, '2 2 2 2 2 2'); await w.keyboard.press('Enter');
+  assert.match(await res(), /成倍节拍.*22 天/); assert.equal(await w.locator('.r.out').count(), 6); await shot('13-multi');
+  await w.click('#undo'); assert.match(await res(), /先按|填完/); await w.click('#redo'); assert.match(await res(), /22 天/);
+  await w.click('#back'); await w.waitForSelector('.go'); await shot('14-home'); await w.click('.go >> text=一号楼基础'); assert.match(await res(), /22 天/); assert.equal(await w.textContent('#st-s'), '2026-03-02');
   await app.close(); console.log('UI OK');
 })().catch((e) => { console.error(e); process.exit(1); });

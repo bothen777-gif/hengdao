@@ -54,7 +54,7 @@ test('删除前置后保留算出的日期', () => {
   assert.deepEqual(run(ts, 'b'), ['2023-06-06', '2023-06-07', 2]);
 });
 test('保存再读回一致；坏文件报错', () => {
-  const p = { name: 'x', tasks: [a, T('b', { duration: 2, preds: [link('FF', 3)] })] };
+  const p = { name: 'x', kind: 'gantt', tasks: [a, T('b', { duration: 2, preds: [link('FF', 3)] })] };
   assert.deepEqual(E.normalize(JSON.parse(JSON.stringify(E.serialize(p)))), p);
   assert.throws(() => E.normalize({})); assert.throws(() => E.normalize(null));
 });

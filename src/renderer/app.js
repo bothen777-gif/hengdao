@@ -44,10 +44,11 @@ $('menu').onkeydown = (e) => {
   e.preventDefault();
 };
 
-function ask({ title, text, input, ok, danger }) {
+function ask({ title, text, input, ok, danger, kinds }) {
   return new Promise((res) => {
     const d = $('ask'), i = $('ask-i');
     $('ask-h').textContent = title; $('ask-p').textContent = text || ''; $('ask-p').hidden = !text;
+    $('ask-k').hidden = !kinds; $('ask-k').querySelector('input').checked = true;
     $('ask-l').hidden = input == null; i.value = input || ''; i.classList.remove('bad');
     $('ask-ok').textContent = ok; $('ask-ok').classList.toggle('danger', !!danger);
     let val = null;
@@ -82,8 +83,8 @@ async function home() {
   if (!list.length) ul.innerHTML = '<li class="empty">还没有项目，点右上角“新建项目”开始。</li>';
   for (const it of list) {
     let p = null; try { p = E.normalize(it.project); } catch { /* 坏文件 */ }
-    const s = p && E.summary(p.tasks, E.schedule(p.tasks)), li = document.createElement('li');
-    li.innerHTML = `<button class="go" ${p ? '' : 'disabled'}><b>${p ? esc(p.name) : '无法读取的项目文件'}</b><span>${p ? p.tasks.length + ' 道工序' : ''}</span><span>${s && s.days ? E.toISO(s.s) + ' ~ ' + E.toISO(s.e) : ''}</span><span>${s && s.days ? s.days + ' 天' : ''}</span></button><button class="btn icon" aria-label="删除项目" title="删除项目">${icon('trash')}</button>`;
+    const s = p && (p.kind === 'flow' ? flowSummary(p.flow) : E.summary(p.tasks, E.schedule(p.tasks))), li = document.createElement('li');
+    li.innerHTML = `<button class="go" ${p ? '' : 'disabled'}><b>${p ? `<i class="tag" style="font-style:normal">${p.kind === 'flow' ? '流水施工' : '横道图'}</i>` + esc(p.name) : '无法读取的项目文件'}</b><span>${p ? (p.kind === 'flow' ? p.flow.procs.length + ' 个过程' : p.tasks.length + ' 道工序') : ''}</span><span>${s && s.days ? E.toISO(s.s) + ' ~ ' + E.toISO(s.e) : ''}</span><span>${s && s.days ? s.days + ' 天' : ''}</span></button><button class="btn icon" aria-label="删除项目" title="删除项目">${icon('trash')}</button>`;
     const [go, del] = li.querySelectorAll('button');
     go.onclick = () => open(it.id, p);
     del.onclick = async () => {
@@ -93,9 +94,10 @@ async function home() {
   }
 }
 $('new').onclick = async () => {
-  const name = await ask({ title: '新建项目', input: '', ok: '创建' });
+  const name = await ask({ title: '新建项目', input: '', ok: '创建', kinds: true });
   if (!name) return;
-  const p = { name, tasks: [] }, id = await tryDo(() => api.create(E.serialize(p)));
+  const kind = document.querySelector('#ask-k input:checked').value;
+  const p = { name, kind, tasks: [], ...(kind === 'flow' ? { flow: { start: E.today(), segs: 4, mode: 'single', procs: [] } } : {}) }, id = await tryDo(() => api.create(E.serialize(p)));
   if (id) open(id, p);
 };
 $('import').onclick = () => tryDo(async () => {
@@ -104,7 +106,7 @@ $('import').onclick = () => tryDo(async () => {
 });
 function open(id, p) {
   P = p; pid = id; undo = []; redo = []; fit = false; dayW = 26; rowEls.clear(); $('rows').replaceChildren();
-  $('home').hidden = true; $('editor').hidden = false; $('scroll').scrollTo(0, 0);
+  $('home').hidden = true; $('editor').hidden = false; $('flow').hidden = p.kind !== 'flow'; $('h-name').textContent = p.kind === 'flow' ? '施工过程' : '施工工序'; $('scroll').scrollTo(0, 0);
   render();
 }
 
@@ -118,7 +120,7 @@ addEventListener('beforeunload', () => {
   document.activeElement?.blur?.(); // 正在输入的内容也存上
   if (P) api.saveSync(pid, E.serialize(P));
 });
-const snap = () => JSON.stringify({ name: P.name, tasks: P.tasks });
+const snap = () => JSON.stringify(P);
 function change(fn) { // fn 返回错误文字则放弃
   const before = snap(), err = fn();
   if (err) { P = JSON.parse(before); render(); toast(err, { err: true }); return false; }
@@ -148,12 +150,16 @@ function makeRow(id) {
   return r;
 }
 const WAIT = { pred: '前置工序还没填日期', duration: '填上工期后才能推算', cycle: '前置关系形成了循环' };
-function render() {
-  sch = E.schedule(P.tasks);
-  const sum = E.summary(P.tasks, sch), box = $('rows'), alive = new Set();
+function renderBar(sum) {
   document.title = P.name + ' - 横道图'; setVal($('title'), P.name);
   $('st-s').textContent = E.toISO(sum.s) || '—'; $('st-e').textContent = E.toISO(sum.e) || '—'; $('st-d').textContent = sum.days ? sum.days + ' 天' : '—';
   $('undo').disabled = !undo.length; $('redo').disabled = !redo.length;
+}
+function render() {
+  if (P.kind === 'flow') return renderFlow();
+  sch = E.schedule(P.tasks);
+  const sum = E.summary(P.tasks, sch), box = $('rows'), alive = new Set();
+  renderBar(sum);
   P.tasks.forEach((t, i) => {
     alive.add(t.id);
     let el = rowEls.get(t.id); if (!el) rowEls.set(t.id, el = makeRow(t.id));
@@ -225,11 +231,10 @@ function rowMenu(t, anchor, at) {
 /* ---------- 右侧横道 ---------- */
 let sumCache;
 const roomW = () => Math.max(200, $('scroll').clientWidth - 520);
-function drawChart(sum) {
-  sumCache = sum;
+function drawAxis(sum, n) {
   const has = sum.days != null, start = (has ? sum.s : sum.s ?? E.today()) - 1, need = (has ? sum.days : 1) + 2, room = roomW();
   if (fit) dayW = Math.max(2, Math.min(60, room / need));
-  const days = Math.max(need, Math.ceil(room / dayW)), W = days * dayW, n = P.tasks.length, H = Math.max((n + 1) * ROW, $('scroll').clientHeight - HEAD);
+  const days = Math.max(need, Math.ceil(room / dayW)), W = days * dayW, H = Math.max((n + 1) * ROW, $('scroll').clientHeight - HEAD);
   const X = (d) => (d - start) * dayW, f = (v) => +v.toFixed(2);
   const every = dayW >= 18 ? 1 : dayW >= 4 ? 5 : 0;
   let ax = '', bg = '';
@@ -246,6 +251,13 @@ function drawChart(sum) {
     if (every && (every === 1 || (d.d % 5 === 0 && d.d < 30))) ax += `<text x="${f(x + dayW / 2)}" y="44" font-size="12" text-anchor="middle" fill="${d.w === 0 || d.w === 6 ? '#B5DDD8' : '#fff'}">${d.d}</text>`;
   }
   for (let i = 1; i <= n + 1; i++) bg += `<path d="M0 ${i * ROW - 0.5}H${f(W)}" stroke="#DCE4E7"/>`;
+  const set = (el, h, html) => { el.setAttribute('width', f(W)); el.setAttribute('height', h); el.innerHTML = html; };
+  return { X, f, show: (html) => { set($('axis'), HEAD, ax); set($('chart'), H, bg + html); } };
+}
+function drawChart(sum) {
+  sumCache = sum;
+  if (P.kind === 'flow') return drawFlow(sum);
+  const { X, f, show } = drawAxis(sum, P.tasks.length);
   let bars = '', deps = '';
   const idx = new Map(P.tasks.map((t, i) => [t.id, i]));
   P.tasks.forEach((t, i) => {
@@ -266,8 +278,7 @@ function drawChart(sum) {
       deps += `<path class="dep" d="${path}"/><path class="tip" d="M${f(ex)} ${y2}l${o} -4v8z"/>`;
     }
   });
-  const set = (el, h, html) => { el.setAttribute('width', f(W)); el.setAttribute('height', h); el.innerHTML = html; };
-  set($('axis'), HEAD, ax); set($('chart'), H, bg + bars + deps);
+  show(bars + deps);
 }
 $('chart').onclick = (e) => { const id = e.target.dataset?.id; if (id) editTask(id); };
 function zoom(k) { fit = false; const s = $('scroll'), at = (s.scrollLeft + roomW() / 2) / dayW; dayW = Math.max(2, Math.min(60, dayW * k)); drawChart(sumCache); s.scrollLeft = at * dayW - roomW() / 2; }
@@ -369,6 +380,7 @@ $('dlg-x').onclick = $('dlg-cancel').onclick = () => $('dlg').close();
 
 /* ---------- 导出 ---------- */
 function sheet() {
+  if (P.kind === 'flow') return flowSheet();
   const sum = E.summary(P.tasks, sch);
   return { title: /横道图|进度/.test(P.name) ? P.name : P.name + '施工进度横道图', s: sum.s, e: sum.days ? sum.e : null,
     rows: P.tasks.map((t) => { const r = sch.get(t.id); return { name: t.name, s: r.s, e: r.e, d: r.d, links: t.preds.map((p) => ({ row: P.tasks.findIndex((x) => x.id === p.id), type: p.type, lag: p.lag })) }; }) };
@@ -376,11 +388,10 @@ function sheet() {
 async function doExport(fn) { const f = await tryDo(fn); if (f) toast('导出好了', { act: '打开所在文件夹', fn: () => tryDo(() => api.reveal(f)) }); }
 const pdf = (paper) => { const s = sheet(); return doExport(() => api.exportPdf(s.title, buildPrintHTML({ ...s, paper }))); };
 $('export').onclick = () => {
-  const off = !P.tasks.length;
+  const isFlow = P.kind === 'flow', off = isFlow ? !flowCalc.done : !P.tasks.length;
   menu($('export'), [
-    { label: 'Excel 表格', note: '改日期或工期，后面的工序和横道跟着变', off, fn: () => doExport(() => api.exportExcel(sheet())) },
+    { label: 'Excel 表格', note: isFlow ? '进度图和流水参数各一张表' : '改日期或工期，后面的工序和横道跟着变', off, fn: () => doExport(() => api.exportExcel(sheet())) },
     { label: 'PDF，A3 横向', off, fn: () => pdf('A3') }, { label: 'PDF，A4 横向', off, fn: () => pdf('A4') },
     { label: '项目文件', note: '备份，或发给别人用本软件打开', fn: () => doExport(() => api.exportFile(E.serialize(P))) }
   ]);
 };
-home();

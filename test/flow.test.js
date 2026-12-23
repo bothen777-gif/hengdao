@@ -1,0 +1,31 @@
+const test = require('node:test'); const assert = require('node:assert'); const F = require('../src/flow'); const E = require('../src/engine');
+const mk = (rows, o = {}) => ({ start: 0, segs: rows[0].length, mode: 'single', ...o, procs: rows.map((t, i) => ({ id: 'p' + i, name: 'P' + i, t, gap: (o.gaps || [])[i] || 0 })) });
+test('全等节拍：T=(m+n-1)K', () => { const r = F.compute(mk([[3, 3, 3, 3], [3, 3, 3, 3], [3, 3, 3, 3]])); assert.equal(r.total, (4 + 3 - 1) * 3); assert.match(r.type, /全等/); });
+test('成倍节拍教材例：6、4、2 天，6 段 → K=2，6 个队，22 天', () => {
+  const r = F.compute(mk([6, 4, 2].map((t) => Array(6).fill(t)), { mode: 'multi' }));
+  assert.equal(r.k0, 2); assert.deepEqual(r.teams, [3, 2, 1]); assert.equal(r.total, 22); assert.equal(r.rows.length, 6); assert.match(r.terms, /22 天/);
+});
+test('无节奏手算例：大差法', () => { // 累加 2,5,7,8 与 3,5,9,11 错位相减：2,2,2,-1,-11 → 2；3,5,9,11 与 3,7,9,12：3,2,2,2 → 3
+  const r = F.compute(mk([[2, 3, 2, 1], [3, 2, 4, 2], [3, 4, 2, 3]])); assert.deepEqual(r.K, [2, 3, null]); assert.equal(r.total, 2 + 3 + 12); assert.match(r.type, /无节奏/);
+});
+test('间歇和搭接计入工期', () => {
+  assert.equal(F.compute(mk([[3, 3, 3], [3, 3, 3]], { gaps: [2] })).total, 14); assert.equal(F.compute(mk([[3, 3, 3], [3, 3, 3]], { gaps: [-1] })).total, 11);
+  assert.equal(F.compute(mk([[4, 4, 4], [2, 2, 2]], { gaps: [1], mode: 'multi' })).total, (3 + 3 - 1) * 2 + 1);
+});
+test('随机核对：各段不抢工作面，队伍连续，步距已最小', () => {
+  let seed = 7; const rnd = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  for (let c = 0; c < 3000; c++) {
+    const m = 1 + rnd(6), n = 1 + rnd(5), multi = c % 3 === 0, gaps = Array.from({ length: n }, () => rnd(3));
+    const f = mk(Array.from({ length: n }, () => { const u = 1 + rnd(8); return Array.from({ length: m }, () => (multi ? u : 1 + rnd(8))); }), { gaps, mode: multi ? 'multi' : 'single' });
+    const r = F.compute(f), at = Array.from({ length: n }, () => []);
+    for (const row of r.rows) { row.bars.forEach((b, i) => { at[row.proc][b.seg - 1] = b; if (i) assert.equal(b.s, row.bars[i - 1].e + 1); }); }
+    for (let i = 1; i < n; i++) { let slack = Infinity; for (let j = 0; j < m; j++) slack = Math.min(slack, at[i][j].s - at[i - 1][j].e - 1 - gaps[i - 1]); assert.equal(slack, 0, JSON.stringify(f)); }
+    assert.ok(r.terms, '公式与图一致 ' + JSON.stringify(f));
+  }
+});
+test('改段数、保存读回', () => {
+  const f = mk([[3, 3], [2, 4]]); F.setSegs(f, 4); assert.deepEqual(f.procs.map((p) => p.t), [[3, 3, 3, 3], [2, 4, null, null]]); assert.equal(F.compute(f).done, false);
+  const p = { name: 'x', kind: 'flow', tasks: [], flow: { ...mk([[1, 2]], { mode: 'multi' }), start: E.parseDate('2026-3-1') } };
+  const q = E.normalize(JSON.parse(JSON.stringify(E.serialize(p)))); assert.equal(q.kind, 'flow'); assert.deepEqual(q.flow.procs[0].t, [1, 2]); assert.equal(E.toISO(q.flow.start), '2026-03-01'); assert.equal(q.flow.mode, 'multi');
+  assert.equal(E.normalize({ name: 'old', tasks: [] }).kind, 'gantt');
+});
