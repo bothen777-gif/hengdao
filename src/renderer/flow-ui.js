@@ -40,15 +40,15 @@ function drawFlow(sum) {
   const rows = flowCalc.rows, { X, f, show } = drawAxis(sum, rows.length), at = (d) => X(P.flow.start + d);
   let h = '';
   rows.forEach((r, i) => {
-    const y = i * ROW + 11;
-    for (const b of r.bars) {
-      const x = f(at(b.s)), w = f((b.e - b.s + 1) * dayW);
-      h += `<rect class="seg" x="${x}" y="${y}" width="${w}" height="22" rx="${Math.min(3, w / 4)}" fill="${Flow.color(b.seg - 1)}" stroke="#fff"><title>${esc(r.name)}，${esc(P.flow.names[b.seg - 1])}\n${E.toISO(P.flow.start + b.s)} ~ ${E.toISO(P.flow.start + b.e)}，${b.e - b.s + 1} 天</title></rect>`;
-      const lab = segLabel(P.flow.names[b.seg - 1], (w - 4) / 12);
-      if (lab) h += `<text x="${f(x + w / 2)}" y="${y + 15.5}" font-size="12" font-weight="600" text-anchor="middle" fill="#06302C">${esc(lab)}</text>`;
-    }
+    const y = i * ROW;
+    r.bars.forEach((b, n) => {
+      const len = (q) => (q ? (q.e - q.s + 1) * dayW : 1e4), x = f(at(b.s)), w = f(len(b)), ly = y + (n % 2 ? 51 : 23), name = P.flow.names[b.seg - 1];
+      h += `<g class="seg"><title>${esc(r.name)}，${esc(name)}\n${E.toISO(P.flow.start + b.s)} ~ ${E.toISO(P.flow.start + b.e)}，${b.e - b.s + 1} 天</title><rect x="${x}" y="${ly - 17}" width="${w}" height="22" fill="transparent"/><rect x="${x}" y="${ly}" width="${w}" height="4" fill="${Flow.color(b.seg - 1)}"/></g>`;
+      const lab = segLabel(name, (w + Math.min(len(r.bars[n - 1]), len(r.bars[n + 1])) - 4) / 12); // 相邻段在另一层，字可以略宽出去
+      if (lab) h += `<text x="${f(x + w / 2)}" y="${ly - 5}" font-size="12" font-weight="600" text-anchor="middle" fill="#12302E">${esc(lab)}</text>`;
+    });
     if (showLinks && r.from != null && r.s > r.from) {
-      const a = f(at(r.from)), z = f(at(r.s)), c = y + 15, lab = stepLabel(r), full = lab.length * 7.5 + (r.gap ? 14 : 0) < z - a, t = full ? lab : `${r.k}`;
+      const a = f(at(r.from)), z = f(at(r.s)), c = y + 38, lab = stepLabel(r), full = lab.length * 7.5 + (r.gap ? 14 : 0) < z - a, t = full ? lab : `${r.k}`;
       h += `<path class="k" d="M${a} ${c - 5}v10M${a} ${c}H${f(z - 2)}M${f(z - 6)} ${c - 3.5}l4 3.5l-4 3.5"/>`;
       if (full || z - a >= 16) h += `<text x="${f((a + z) / 2)}" y="${c - 5}" font-size="12" text-anchor="middle" fill="#B93F06">${t}</text>`;
     }

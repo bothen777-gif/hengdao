@@ -171,7 +171,7 @@
     });
     for (const t of tasks) t.preds = t.preds.filter((p, i, a) => p.id !== t.id && seen.has(p.id) && a.findIndex((x) => x.id === p.id) === i);
     const kind = raw.kind === 'flow' ? 'flow' : 'gantt';
-    return { name: String(raw.name || '未命名项目').slice(0, 100), kind, tasks, ...(kind === 'flow' ? { flow: Flow.normalize(raw.flow, parseDate, today()) } : {}) };
+    return { name: String(raw.name || '未命名项目').slice(0, 100), kind, tasks, ...(kind === 'flow' ? { flow: Flow.normalize(raw.flow, parseDate, today(), raw.name) } : {}) };
   }
   function serialize(p) {
     return { format: 'hengdao', version: 1, name: p.name, kind: p.kind || 'gantt',

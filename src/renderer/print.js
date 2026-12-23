@@ -18,7 +18,7 @@
     const W = A3 ? 420 : 297, H = A3 ? 297 : 210, M = 10, k = A3 ? 1 : 0.8;
     const cols = [11, 48, 23, 23, 12].map((x) => x * k);
     const left = cols.reduce((a, b) => a + b, 0);
-    const rowH = 7.6 * k, headH = 6.5 * k, top = M + 19 * k;
+    const rowH = (rows.some((r) => r.bars) ? 12.5 : 7.6) * k, headH = 6.5 * k, top = M + 19 * k;
     const per = Math.floor((H - M - 6 - top - headH * 2) / rowH);
     const days = s == null || e == null ? 0 : e - s + 1;
     const cw = W - M * 2 - left, dw = days ? cw / days : 0, x0 = M + left;
@@ -61,14 +61,15 @@
           cx += cols[j];
         });
         if (r.bars) {
-          for (const b of r.bars) {
-            const bx = x0 + (b.s - s) * dw, bw = (b.e - b.s + 1) * dw, sz = 3 * k, lab = segLabel(b.label, (bw - 0.6) / sz);
-            g += `<rect x="${f(bx)}" y="${f(y + rowH * 0.2)}" width="${f(bw)}" height="${f(rowH * 0.6)}" fill="${b.color}" stroke="#fff" stroke-width="0.2"/>` + (lab ? text(bx + bw / 2, c, lab, sz, C + ' font-weight="600" fill="#06302C"') : '');
-          }
+          r.bars.forEach((b, n) => {
+            const len = (q) => (q ? (q.e - q.s + 1) * dw : 1e4), bx = x0 + (b.s - s) * dw, bw = len(b), sz = 3 * k, ly = y + rowH * (n % 2 ? 0.86 : 0.4);
+            const lab = segLabel(b.label, (bw + Math.min(len(r.bars[n - 1]), len(r.bars[n + 1])) - 1) / sz);
+            g += `<rect x="${f(bx)}" y="${f(ly)}" width="${f(bw)}" height="${f(0.9 * k)}" fill="${b.color}"/>` + (lab ? text(bx + bw / 2, ly - 2 * k, lab, sz, C + ' font-weight="600" fill="#12302E"') : '');
+          });
           if (r.from != null && r.s > r.from) {
             const a = x0 + (r.from - s) * dw, z = x0 + (r.s - s) * dw, lab = stepLabel(r), fs = 2.5 * k;
-            g += lines(a, c + rowH * 0.18, z, c + rowH * 0.18, '#EA580C', 0.25) + lines(a, c, a, c + rowH * 0.36, '#EA580C', 0.25);
-            if (width(lab) * fs < z - a - 0.5) g += text((a + z) / 2, c - rowH * 0.12, lab, fs, C + ' fill="#B93F06"');
+            g += lines(a, c + 1.2 * k, z, c + 1.2 * k, '#EA580C', 0.25) + lines(a, c + 0.2 * k, a, c + 2.2 * k, '#EA580C', 0.25);
+            if (width(lab) * fs < z - a - 0.5) g += text((a + z) / 2, c - 0.9 * k, lab, fs, C + ' fill="#B93F06"');
           }
         } else if (r.s != null && r.e != null) g += `<rect x="${f(x0 + (r.s - s) * dw)}" y="${f(y + rowH * 0.24)}" width="${f((r.e - r.s + 1) * dw)}" height="${f(rowH * 0.52)}" rx="${f(Math.min(0.7 * k, dw / 3))}" fill="#14A394"/>`;
         g += lines(M, y + rowH, W - M, y + rowH);

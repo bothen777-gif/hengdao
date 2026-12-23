@@ -60,8 +60,8 @@
     return res;
   }
 
-  // 每个施工段（楼）一种颜色，都能配深色字；超过 8 个循环使用，横道上始终标名称
-  const COLORS = ['#2FB9A8', '#F6A561', '#82B4F2', '#EBCB4B', '#BBA3EC', '#F2929F', '#A0CE6E', '#C9B49C'];
+  // 每个施工段（楼）一种颜色，前四种是常用的黄、绿、红、蓝；超过 8 个循环使用，横道上始终标名称
+  const COLORS = ['#E3A600', '#16A34A', '#DC2626', '#2563EB', '#9333EA', '#0D9488', '#DB2777', '#78716C'];
   const color = (j) => COLORS[j % COLORS.length];
   // 接着前面的叫法起名：A楼、B楼 → C楼；1段、2段 → 3段；1#楼 → 2#楼
   function nextName(names) {
@@ -70,6 +70,39 @@
     if (m) return m[1] + String.fromCharCode(m[2].charCodeAt(0) + 1) + m[3];
     m = last.match(/^(.*?)(\d+)(\D*)$/);
     return m ? m[1] + (+m[2] + 1) + m[3] : n + 1 + '段';
+  }
+
+  // 从项目名里认出楼号：万科1号2号4号楼 → 1号楼、2号楼、4号楼；也认 1、2、4号楼，一号楼二号楼，1#-3#楼，A、B、C座
+  const CN = '零一二三四五六七八九';
+  const cnNum = (s) => { const [a, b] = s.includes('十') ? s.split('十') : ['', s]; return s.includes('十') ? (a ? CN.indexOf(a) : 1) * 10 + (b ? CN.indexOf(b) : 0) : CN.indexOf(s); };
+  const toCn = (n) => (n < 10 ? CN[n] : (n >= 20 ? CN[Math.floor(n / 10)] : '') + '十' + (n % 10 ? CN[n % 10] : ''));
+  function buildings(title) {
+    const N = '(?:(?<!\\d)\\d{1,3}(?!\\d)|[一二三四五六七八九]?十[一二三四五六七八九]?|[一二三四五六七八九]+|(?<![A-Za-z])[A-Za-z](?![A-Za-z]))', U = '(?:[号#＃]?[楼栋幢座]|[号#＃])', S = '[、,，;；和及与/\\s~～至到—-]';
+    const runs = String(title).match(new RegExp(`${N}\\s*(?:(?:${U}${S}*|${S}+)${N}\\s*)*${U}`, 'g')) || [];
+    let best = [];
+    for (const run of runs) {
+      const unit = run.match(new RegExp(`${U}$`))[0], out = [];
+      const re = new RegExp(`(${N})|([~～至到—-])`, 'g');
+      let m, range = false;
+      while ((m = re.exec(run))) {
+        if (m[2]) { range = out.length > 0; continue; }
+        const v = m[1], prev = out[out.length - 1];
+        if (/^[一二三四五六七八九]{2,}$/.test(v)) { out.push(...v); range = false; continue; } // 一二三号楼
+        if (range && /^\d+$/.test(v) && /^\d+$/.test(prev)) for (let i = +prev + 1; i < +v && out.length < MAX_SEG; i++) out.push(String(i));
+        else if (range && /^[A-Za-z]$/.test(v) && /^[A-Za-z]$/.test(prev)) for (let i = prev.charCodeAt(0) + 1; i < v.charCodeAt(0); i++) out.push(String.fromCharCode(i));
+        else if (range && !/[\dA-Za-z]/.test(v + prev)) for (let i = cnNum(prev) + 1; i < cnNum(v); i++) out.push(toCn(i));
+        out.push(v); range = false;
+      }
+      const names = [...new Set(out)].map((v) => v + unit);
+      if (names.length > best.length) best = names;
+    }
+    return best.length > 1 && best.length <= MAX_SEG ? best : null; // 只有一栋楼时，段由用户自己分
+  }
+  // 按项目名给施工段命名。已经填了节拍且段数对不上，就不动用户的数据
+  function applyTitle(flow, title) {
+    const b = buildings(title); if (!b) return false;
+    if (b.length !== flow.segs) { if (flow.procs.some((p) => p.t.some((v) => v != null))) return false; setSegs(flow, b.length); }
+    flow.names = b; return true;
   }
 
   function setSegs(flow, m) {
@@ -84,11 +117,13 @@
   }
 
   const int = (v, lo, hi, d) => (Number.isInteger(v) && v >= lo && v <= hi ? v : d);
-  function normalize(f, parseDate, today) {
+  function normalize(f, parseDate, today, title) {
     const src = f && typeof f === 'object' ? f : {}, segs = int(src.segs, 1, MAX_SEG, 4);
-    return { start: parseDate(src.start) ?? today, segs, names: Array.from({ length: segs }, (_, j) => String((Array.isArray(src.names) && src.names[j]) || j + 1 + '段').slice(0, 12)), mode: src.mode === 'multi' ? 'multi' : 'single',
+    const flow = { start: parseDate(src.start) ?? today, segs, names: Array.from({ length: segs }, (_, j) => String((Array.isArray(src.names) && src.names[j]) || j + 1 + '段').slice(0, 12)), mode: src.mode === 'multi' ? 'multi' : 'single',
       procs: (Array.isArray(src.procs) ? src.procs : []).slice(0, 300).map((p, i) => ({ id: 'p' + i + '_' + String((p && p.id) || '').slice(-8), name: String((p && p.name) || '').slice(0, 100),
         t: Array.from({ length: segs }, (_, j) => int(p && Array.isArray(p.t) ? p.t[j] : null, 0, 999, null)), gap: int(p && p.gap, -999, 999, 0) })) };
+    if (!Array.isArray(src.names)) applyTitle(flow, title); // 旧版项目没有段名
+    return flow;
   }
-  return { MAX_SEG, color, nextName, compute, step, setSegs, normalize };
+  return { MAX_SEG, color, nextName, buildings, applyTitle, compute, step, setSegs, normalize };
 });

@@ -3,7 +3,8 @@ const E = window.Engine, api = window.hengdao;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const icon = (n) => `<svg aria-hidden="true"><use href="#i-${n}"/></svg>`;
-const ROW = 44, HEAD = 56, uid = () => crypto.randomUUID().slice(0, 8);
+const GROW = 44, FROW = 62; let ROW = GROW; // 流水施工一行要放高低两层细线
+const HEAD = 56, uid = () => crypto.randomUUID().slice(0, 8);
 
 let P = null, pid = null, sch = null, undo = [], redo = [], saveTimer = null;
 let dayW = 26, fit = false, showLinks = true;
@@ -97,7 +98,8 @@ $('new').onclick = async () => {
   const name = await ask({ title: '新建项目', input: '', ok: '创建', kinds: true });
   if (!name) return;
   const kind = document.querySelector('#ask-k input:checked').value;
-  const p = { name, kind, tasks: [], ...(kind === 'flow' ? { flow: { start: E.today(), segs: 3, names: ['A楼', 'B楼', 'C楼'], mode: 'single', procs: [] } } : {}) }, id = await tryDo(() => api.create(E.serialize(p)));
+  const b = Flow.buildings(name) || ['A楼', 'B楼', 'C楼'];
+  const p = { name, kind, tasks: [], ...(kind === 'flow' ? { flow: { start: E.today(), segs: b.length, names: b, mode: 'single', procs: [] } } : {}) }, id = await tryDo(() => api.create(E.serialize(p)));
   if (id) open(id, p);
 };
 $('import').onclick = () => tryDo(async () => {
@@ -105,7 +107,7 @@ $('import').onclick = () => tryDo(async () => {
   const p = E.normalize(raw); open(await api.create(E.serialize(p)), p);
 });
 function open(id, p) {
-  P = p; pid = id; undo = []; redo = []; fit = false; dayW = 26; rowEls.clear(); $('rows').replaceChildren();
+  P = p; pid = id; ROW = p.kind === 'flow' ? FROW : GROW; document.documentElement.style.setProperty('--row', ROW + 'px'); undo = []; redo = []; fit = false; dayW = 26; rowEls.clear(); $('rows').replaceChildren();
   $('home').hidden = true; $('editor').hidden = false; $('flow').hidden = p.kind !== 'flow'; $('h-name').textContent = p.kind === 'flow' ? '施工过程' : '施工工序'; $('scroll').scrollTo(0, 0);
   render();
 }
@@ -136,7 +138,11 @@ addEventListener('keydown', (e) => {
   if (a.tagName === 'INPUT' && a.value !== a.defaultValue) return; // 输入到一半时撤销的是文字
   e.preventDefault(); (k === 'y' || e.shiftKey) ? step(redo, undo) : step(undo, redo);
 });
-$('title').onchange = () => change(() => { P.name = $('title').value.trim() || P.name; });
+$('title').onchange = () => change(() => {
+  const old = P.kind === 'flow' && Flow.buildings(P.name), auto = P.kind === 'flow' && (/^(A楼(,B楼)?(,C楼)?|1段.*)$/.test(P.flow.names.join()) || (old && old.join() === P.flow.names.join()));
+  P.name = $('title').value.trim() || P.name;
+  if (auto) Flow.applyTitle(P.flow, P.name); // 楼名没手工改过，就跟着项目名走
+});
 $('title').onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); };
 $('back').onclick = home;
 

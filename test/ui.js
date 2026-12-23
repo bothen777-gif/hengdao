@@ -55,7 +55,7 @@ const S = [['土方开挖','6-1','6-3',3],['基础处理','6-2','6-4',3],['基�
   const names = ['挖土方', '做垫层', '砌基础', '回填土'], rh = ['2 3 2 1', '3 2 4 2', '3 4 2 3', '2'];
   for (let i = 0; i < 4; i++) { await w.click('.addp'); await w.keyboard.type(names[i]); await w.keyboard.press('Tab'); await w.keyboard.type(rh[i]); await w.keyboard.press('Tab'); }
   const res = () => w.textContent('#w-res'); assert.match(await res(), /无节奏.*2 \+ 3 \+ 6\) \+ 8 = 19 天/);
-  assert.equal(await w.textContent('#st-e'), '2026-03-20'); assert.equal(await w.locator('#chart .seg').count(), 16); assert.equal(new Set(await w.locator('#chart .seg').evaluateAll((a) => a.slice(0, 4).map((x) => x.getAttribute('fill')))).size, 4); assert.match(await w.textContent('#chart'), /A楼[\s\S]*地下车库/); await shot('12-flow');
+  assert.equal(await w.textContent('#st-e'), '2026-03-20'); assert.equal(await w.locator('#chart .seg').count(), 16); assert.equal(new Set(await w.locator('#chart .seg').evaluateAll((a) => a.slice(0, 4).map((x) => x.lastChild.getAttribute('fill')))).size, 4); assert.match(await w.textContent('#chart'), /A楼[\s\S]*地下车库/); await shot('12-flow');
   await w.fill('#w-table tbody tr:nth-child(2) td:nth-last-child(3) input', '2'); await w.keyboard.press('Enter'); assert.equal(await w.textContent('#st-d'), '21 天');
   await app.evaluate(({ dialog }, d) => { dialog.showSaveDialog = async (_w, o) => ({ canceled: false, filePath: d + '/flow-' + (global.n = (global.n || 0) + 1) + '.' + o.filters[0].extensions[0] }); }, path.resolve(out));
   for (const k of [1, 2, 4]) { await w.click('#export'); await w.click(`#menu button:nth-child(${k})`); await w.waitForSelector('#toast button'); assert.match(await w.textContent('#toast'), /导出好了/); await w.evaluate(() => { document.getElementById('toast').hidden = true; }); }
@@ -67,5 +67,10 @@ const S = [['土方开挖','6-1','6-3',3],['基础处理','6-2','6-4',3],['基�
   assert.match(await res(), /成倍节拍.*22 天/); assert.equal(await w.locator('.r.out').count(), 6); await shot('13-multi');
   await w.click('#undo'); assert.match(await res(), /先按|填完/); await w.click('#redo'); assert.match(await res(), /22 天/);
   await w.click('#back'); await w.waitForSelector('.go'); await shot('14-home'); await w.click('.go >> text=一号楼基础'); assert.match(await res(), /22 天/); assert.equal(await w.textContent('#st-s'), '2026-03-02');
+  // 照片上的例子 + 从项目名认楼号
+  await w.click('#back'); await w.click('#new'); await w.fill('#ask-i', '万科1号2号4号5号楼'); await w.click('#ask-k label:nth-of-type(2)'); await w.click('#ask-ok'); await w.waitForSelector('#w-table'); assert.equal(await w.inputValue('#w-segs'), '4'); assert.equal(await w.inputValue('[data-w="seg:2"]'), '4号楼');
+  for (const [n, t] of [['土方', '4 4 1 2'], ['主体', '3 2 2 2'], ['装修', '2 2 3 2']]) { await w.click('.addp'); await w.keyboard.type(n); await w.keyboard.press('Tab'); await w.keyboard.type(t); await w.keyboard.press('Tab'); }
+  await w.evaluate(() => document.activeElement.blur()); assert.match(await res(), /17 天/); assert.equal(await w.locator('#chart text', { hasText: '号楼' }).count(), 12); await shot('15-photo');
+  for (const k of [1, 2]) { await w.click('#export'); await w.click(`#menu button:nth-child(${k})`); await w.waitForSelector('#toast button'); await w.evaluate(() => { document.getElementById('toast').hidden = true; }); }
   await app.close(); console.log('UI OK');
 })().catch((e) => { console.error(e); process.exit(1); });

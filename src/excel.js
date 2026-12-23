@@ -12,14 +12,14 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params })
   const days = s == null || e == null ? 0 : e - s + 1;
   if (days > 3000) throw new Error('总工期超过 3000 天，Excel 放不下这么多列');
   const lastCol = 5 + Math.max(days, 1);
-  const first = 6, last = 5 + Math.max(rows.length, 1);
+  const first = 6, per = rows.some((r) => r.bars) ? 2 : 1, last = 5 + Math.max(rows.length * per, 1); // 流水施工每个过程占两行，细线高低错开
   const line = { style: 'thin', color: { argb: 'FFD5DEE2' } };
   const box = { top: line, left: line, bottom: line, right: line };
   const fill = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
   const mid = { horizontal: 'center', vertical: 'middle' };
 
   [6, 28, 13, 13, 7].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
-  for (let c = 6; c <= lastCol; c++) ws.getColumn(c).width = days > 120 ? 2.4 : 3.3;
+  for (let c = 6; c <= lastCol; c++) ws.getColumn(c).width = per === 2 ? 5 : days > 120 ? 2.4 : 3.3;
 
   ws.mergeCells(1, 1, 2, 2);
   Object.assign(ws.getCell(1, 1), { value: title, font: { name: FONT, size: 14, bold: true, color: { argb: 'FF12302E' } }, alignment: { vertical: 'middle', wrapText: true } });
@@ -50,8 +50,8 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params })
     }
   }
   rows.forEach((r, i) => {
-    const n = first + i;
-    ws.getRow(n).height = 22;
+    const n = first + i * per;
+    for (let q = 0; q < per; q++) ws.getRow(n + q).height = per === 2 ? 20 : 22;
     const end = r.s != null && r.d && !r.bars ? { formula: `C${n}+E${n}-1`, result: date(r.e) } : date(r.e);
     // 有前置的工序，开始日期也写成公式，在 Excel 里改前面的工序，后面的跟着联动
     const links = (r.links || []).map(({ row, type, lag }) => {
@@ -65,13 +65,21 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params })
       if (k === 2 || k === 3) c.numFmt = 'yyyy-mm-dd';
       Object.assign(c, { font: { name: FONT, size: 10 }, alignment: k === 1 ? { vertical: 'middle', indent: 1, shrinkToFit: true } : mid, border: box });
     });
-    for (let c = 6; c < 6 + days; c++) ws.getCell(n, c).border = box;
+    if (per === 2) for (let c = 1; c <= 5; c++) { ws.getCell(n + 1, c).border = box; ws.mergeCells(n, c, n + 1, c); }
+    for (let q = 0; q < per; q++) for (let c = 6; c < 6 + days; c++) ws.getCell(n + q, c).border = per === 2 ? { left: line, right: line, ...(q ? { bottom: line } : { top: line }) } : box;
   });
-  rows.forEach((r, i) => (r.bars || []).forEach((b) => {
-    for (let d = b.s; d <= b.e; d++) ws.getCell(first + i, 6 + d - s).fill = fill('FF' + b.color.slice(1));
-    const c = ws.getCell(first + i, 6 + b.s - s);
-    if (b.e > b.s) ws.mergeCells(first + i, 6 + b.s - s, first + i, 6 + b.e - s);
-    Object.assign(c, { value: b.label, font: { name: FONT, size: 9, bold: true, color: { argb: 'FF06302C' } }, alignment: { ...mid, shrinkToFit: true } });
+  // 细线 = 单元格的粗下边框，楼名写在线上方
+  rows.forEach((r, i) => (r.bars || []).forEach((b, j) => {
+    const n = first + i * per + (j % 2), c1 = 6 + b.s - s, c2 = 6 + b.e - s, thick = { style: 'thick', color: { argb: 'FF' + b.color.slice(1) } };
+    for (let c = c1; c <= c2; c++) {
+      ws.getCell(n, c).border = { ...ws.getCell(n, c).border, bottom: thick };
+      if (n < last) ws.getCell(n + 1, c).border = { ...ws.getCell(n + 1, c).border, top: thick };
+    }
+  }));
+  rows.forEach((r, i) => (r.bars || []).forEach((b, j) => {
+    const n = first + i * per + (j % 2), c1 = 6 + b.s - s, c2 = 6 + b.e - s, border = ws.getCell(n, c1).border;
+    if (c2 > c1) { ws.mergeCells(n, c1, n, c2); for (let c = c1; c <= c2; c++) ws.getCell(n, c).border = border; }
+    Object.assign(ws.getCell(n, c1), { value: b.label, font: { name: FONT, size: 9, bold: true, color: { argb: 'FF12302E' } }, alignment: { horizontal: 'center', vertical: 'bottom', shrinkToFit: true } });
   }));
   if (params) {
     const w2 = wb.addWorksheet('流水参数', { views: [{ showGridLines: false }] });

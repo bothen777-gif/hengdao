@@ -28,6 +28,14 @@ test('施工段名称', () => {
   const f = { ...mk([[3, 3, 3]]), names: ['A楼', 'B楼', 'C楼'] }; F.setSegs(f, 5); assert.deepEqual(f.names, ['A楼', 'B楼', 'C楼', 'D楼', 'E楼']); F.setSegs(f, 2); assert.deepEqual(f.names, ['A楼', 'B楼']);
   assert.deepEqual(E.normalize({ kind: 'flow', name: 'x', tasks: [], flow: { segs: 2, procs: [] } }).flow.names, ['1段', '2段']);
 });
+test('从项目名认楼号', () => {
+  const B = (s) => (F.buildings(s) || []).join(' ');
+  assert.equal(B('万科1号2号4号楼'), '1号楼 2号楼 4号楼'); assert.equal(B('万科一号楼、二号楼、三号楼'), '一号楼 二号楼 三号楼'); assert.equal(B('万科1号楼5号楼6号楼'), '1号楼 5号楼 6号楼');
+  assert.equal(B('1、2、4号楼'), '1号楼 2号楼 4号楼'); assert.equal(B('绿地1#-4#楼'), '1#楼 2#楼 3#楼 4#楼'); assert.equal(B('A、B、C座'), 'A座 B座 C座'); assert.equal(B('A3地块九号楼至十二号楼'), '九号楼 十号楼 十一号楼 十二号楼');
+  assert.equal(B('2026年二期11号12号楼主体'), '11号楼 12号楼'); assert.equal(B('一二三号楼'), '一号楼 二号楼 三号楼'); assert.equal(B('一号楼基础'), ''); assert.equal(B('某某项目'), ''); assert.equal(B('2026-2027年计划'), ''); assert.equal(B('三一重工厂房'), '');
+  const old = (t, names) => E.normalize({ kind: 'flow', name: '万科1号2号4号楼', tasks: [], flow: { segs: 4, names, procs: [{ name: '绑钢筋', t }] } }).flow;
+  assert.deepEqual(old([null, null, null, null]).names, ['1号楼', '2号楼', '4号楼']); assert.equal(old([1, 2, 3, 4]).segs, 4); assert.deepEqual(old([null, null, null, null], ['甲', '乙', '丙', '丁']).names, ['甲', '乙', '丙', '丁']);
+});
 test('改段数、保存读回', () => {
   const f = mk([[3, 3], [2, 4]]); F.setSegs(f, 4); assert.deepEqual(f.procs.map((p) => p.t), [[3, 3, 3, 3], [2, 4, null, null]]); assert.equal(F.compute(f).done, false);
   const p = { name: 'x', kind: 'flow', tasks: [], flow: { ...mk([[1, 2]], { mode: 'multi' }), start: E.parseDate('2026-3-1') } };
