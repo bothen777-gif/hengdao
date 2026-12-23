@@ -11,7 +11,7 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params })
   wb.creator = '横道图';
   const ws = wb.addWorksheet('横道图', { views: [{ state: 'frozen', xSplit: 5, ySplit: 5, showGridLines: false }] });
   const days = s == null || e == null ? 0 : e - s + 1;
-  const cs = days ? timeline(rows.flatMap((r) => r.bars || (r.s != null && r.e != null ? [r] : [])), s, e) : [], col = (d) => 6 + colPos(cs, d), steps = [2, 5, 10].filter((n) => cs.some((c) => c.n === n));
+  const cs = days ? timeline(rows.flatMap((r) => r.bars || (r.s != null && r.e != null ? [r] : [])), s, e) : [], col = (d) => 6 + colPos(cs, d), steps = [5, 10, 20].filter((n) => cs.some((c) => c.n === n));
   if (cs.length > 3000) throw new Error('时间太长，Excel 放不下这么多列');
   const lastCol = 5 + Math.max(cs.length, 1);
   const first = 6, per = rows.some((r) => r.bars) ? 2 : 1, last = 5 + Math.max(rows.length * per, 1); // 流水施工每个过程占两行，细线高低错开
@@ -47,7 +47,7 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params })
     if (q.n > 1) ws.getCell(5, c).fill = fill('FF' + shade(q.n).slice(1));
     Object.assign(ws.getCell(3, c), { value: date(q.d + q.n - 1), numFmt: ';;;' }); // 这一格的最后一天，给条件格式用，不显示
     if (!next || next.getUTCMonth() !== d.getUTCMonth()) {
-      ws.getCell(4, from).value = c - from >= 3 ? `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月` : c > from ? `${d.getUTCMonth() + 1}月` : null;
+      ws.getCell(4, from).value = c - from >= 3 ? `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月` : c > from ? `${d.getUTCMonth() + 1}月` : d.getUTCMonth() + 1;
       if (c > from) ws.mergeCells(4, from, 4, c);
       from = c + 1;
     }
