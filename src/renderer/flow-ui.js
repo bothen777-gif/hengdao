@@ -36,6 +36,8 @@ function renderFlow() {
   $('rows').innerHTML = r.rows.map((x, i) => `<div class="r out"><span class="no">${i + 1}</span><span class="nm"><b>${esc(x.name || '未命名')}</b></span><span class="c">${E.toISO(fl.start + x.s)}</span><span class="c">${E.toISO(fl.start + x.e)}</span><span class="c">${x.e - x.s + 1}</span></div>`).join('');
   drawChart(sum);
 }
+// 盖在各楼颜色上的玻璃光泽，颜色本身不变
+const GLOSS = '<defs><linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset=".45" stop-color="#fff" stop-opacity=".04"/><stop offset=".55" stop-color="#000" stop-opacity=".2"/><stop offset="1" stop-color="#000" stop-opacity=".06"/></linearGradient></defs>';
 function drawFlow(sum) {
   const rows = flowCalc.rows, { X, f, show } = drawAxis(sum, rows.length), at = (d) => X(P.flow.start + d);
   let h = '';
@@ -43,7 +45,7 @@ function drawFlow(sum) {
     const y = i * ROW;
     r.bars.forEach((b, n) => {
       const len = (q) => (q ? (q.e - q.s + 1) * dayW : 1e4), x = f(at(b.s)), w = f(len(b)), ly = y + (n % 2 ? 51 : 23), name = P.flow.names[b.seg - 1];
-      h += `<g class="seg"><title>${esc(r.name)}，${esc(name)}\n${E.toISO(P.flow.start + b.s)} ~ ${E.toISO(P.flow.start + b.e)}，${b.e - b.s + 1} 天</title><rect x="${x}" y="${ly - 17}" width="${w}" height="22" fill="transparent"/><rect x="${x}" y="${ly}" width="${w}" height="4" fill="${Flow.color(b.seg - 1)}"/></g>`;
+      h += `<g class="seg"><title>${esc(r.name)}，${esc(name)}\n${E.toISO(P.flow.start + b.s)} ~ ${E.toISO(P.flow.start + b.e)}，${b.e - b.s + 1} 天</title><rect x="${x}" y="${ly - 17}" width="${w}" height="25" fill="transparent"/><rect class="ln" x="${x}" y="${ly}" width="${w}" height="8" rx="${Math.min(3, w / 3)}" fill="${Flow.color(b.seg - 1)}"/><rect x="${x}" y="${ly}" width="${w}" height="8" rx="${Math.min(3, w / 3)}" fill="url(#gloss)"/><rect class="shine" x="${f(x + 1.5)}" y="${ly + 1}" width="${f(Math.max(0, w - 3))}" height="2.2" rx="1.1"/></g>`;
       const lab = segLabel(name, (w + Math.min(len(r.bars[n - 1]), len(r.bars[n + 1])) - 4) / 12); // 相邻段在另一层，字可以略宽出去
       if (lab) h += `<text x="${f(x + w / 2)}" y="${ly - 5}" font-size="12" font-weight="600" text-anchor="middle" fill="#12302E">${esc(lab)}</text>`;
     });
@@ -53,7 +55,7 @@ function drawFlow(sum) {
       if (full || z - a >= 16) h += `<text x="${f((a + z) / 2)}" y="${c - 5}" font-size="12" text-anchor="middle" fill="#B93F06">${t}</text>`;
     }
   });
-  show(h);
+  show(GLOSS + h);
 }
 const procOf = (id) => P.flow.procs.find((p) => p.id === id);
 $('w-table').addEventListener('change', (e) => {
