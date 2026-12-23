@@ -44,6 +44,7 @@
       <button class="btn icon" id="redo" aria-label="重做" title="重做 (Ctrl+Y)"><svg><use href="#i-redo"/></svg></button>
       <span class="sep"></span>
       <button class="btn icon" id="links" aria-label="显示连线和步距" title="显示连线和步距" aria-pressed="true"><svg><use href="#i-link"/></svg></button>
+      <button class="btn" id="mauto" title="拖过的月份都恢复成自动分格" hidden>恢复自动</button>
       <button class="btn icon" id="zout" aria-label="缩小日期" title="缩小日期"><svg><use href="#i-minus"/></svg></button>
       <button class="btn" id="zfit" title="整个工期正好铺满窗口">适应窗口</button>
       <button class="btn icon" id="zin" aria-label="放大日期" title="放大日期"><svg><use href="#i-plus"/></svg></button>
@@ -111,6 +112,7 @@
   <input type="range" id="pal-h" min="0" max="359" aria-label="色相">
   <div class="row"><i id="pal-now"></i><input id="pal-x" maxlength="7" autocomplete="off" spellcheck="false" aria-label="颜色代码"><button class="btn" id="pal-def">恢复默认</button><button class="btn primary" id="pal-ok">完成</button></div>
 </div>
+<div id="drag-tip" hidden></div>
 <div id="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <input type="date" id="picker" tabindex="-1" aria-hidden="true">

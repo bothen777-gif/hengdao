@@ -105,7 +105,7 @@ for (const id of ['w-start', 'w-segs']) $(id).onkeydown = (e) => { if (e.key ===
 $('w-mode').onchange = (e) => change(() => { P.flow.mode = e.target.value; });
 function flowSheet() {
   const fl = P.flow, r = flowCalc, sum = flowSummary(fl), b = fl.start, seg = fl.names;
-  return { title: /流水|进度/.test(P.name) ? P.name : P.name + '流水施工进度图', s: sum.s, e: sum.e, nameHead: '施工过程', legend: fl.names.map((n, j) => [n, Flow.colorOf(fl, j)]),
+  return { months: P.months, title: /流水|进度/.test(P.name) ? P.name : P.name + '流水施工进度图', s: sum.s, e: sum.e, nameHead: '施工过程', legend: fl.names.map((n, j) => [n, Flow.colorOf(fl, j)]),
     rows: r.rows.map((x) => ({ name: x.name, s: b + x.s, e: b + x.e, d: x.e - x.s + 1, k: x.k, gap: x.gap, from: x.from == null ? null : b + x.from, bars: x.bars.map((q) => ({ s: b + q.s, e: b + q.e, label: fl.names[q.seg - 1], color: Flow.colorOf(fl, q.seg - 1) })) })),
     params: { notes: [`组织方式：${r.type}`, `总工期：${r.terms || r.total + ' 天'}`], head: ['序号', '施工过程', ...seg, '间隔', '流水步距', '专业队'],
       body: fl.procs.map((p, i) => [i + 1, p.name, ...p.t, i < fl.procs.length - 1 ? p.gap || 0 : null, r.K[i], r.teams[i]]) } };

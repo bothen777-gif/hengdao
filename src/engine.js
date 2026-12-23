@@ -142,20 +142,42 @@
     return { s, e, days: s != null && e != null ? e - s + 1 : null };
   }
 
-  // 时间轴的格子，按工期分档：头尾各留几天按单天，中间几天一格；中间凑不满一格的零头放在后边并成一格（只剩一两天就按单天）。
+  // 时间轴的格子，按工期分档：头尾各留几天按单天，中间几天一格；中间凑不满一格的零头放在后边：
+  // 超过 50 天的工序先按 5 天一格排，不够 5 天的按单天；50 天以内的并成一格（只剩一两天就按单天）。
   // 几道工序同时在干时，谁的格小按谁的；有工序开工、完工的地方断开，横道两端因此总是落在格子边上。
   const TIERS = [ // [工期不超过, 头尾各几天, 中间几天一格]
     [5, 0, 1], [10, 1, 2], [20, 2, 4], [50, 3, 8], [100, 4, 15], [Infinity, 5, 20]
   ];
-  const STEPS = TIERS.map((t) => t[2]).filter((n) => n > 1);
+  const STEPS = [2, 4, 5, 8, 15, 20]; // 可能出现的格子天数，图例用
   const tierOf = (b) => TIERS.find((t) => b.e - b.s + 1 <= t[0]);
   const REST = '#8A4B12'; // 零头那一格的底色，格里写天数
-  const shade = (n) => ({ 2: '#0E6A62', 4: '#0C5C55', 8: '#0A4D47', 15: '#083B37', 20: '#042725' }[n]); // 表头底色，一格天数越多越深
-  function timeline(spans, from, to) {
-    const cuts = new Set([from, to + 1]);
+  const MANUAL = '#2C5C8F'; // 用户拖过分格线的月份
+  const shade = (n) => ({ 2: '#0E6A62', 4: '#0D635C', 5: '#0C5B54', 8: '#0A4D47', 15: '#083B37', 20: '#042725' }[n]); // 表头底色，一格天数越多越深
+  const monthKey = (d) => { const p = parts(d); return `${p.y}-${String(p.m).padStart(2, '0')}`; };
+  const nextMonth = (d) => { const p = parts(d); return p.m === 12 ? ymd(p.y + 1, 1, 1) : ymd(p.y, p.m + 1, 1); };
+  // 图上有横道的各个月：[{key, a, z}]，a 是第一天，z 是最后一天的后一天
+  function monthsOf(spans, from, to) {
+    if (!spans.length) return [];
+    let a = Math.max(from, Math.min(...spans.map((b) => b.s)));
+    const end = Math.min(to, Math.max(...spans.map((b) => b.e))) + 1, out = [];
+    while (a < end) { const z = Math.min(nextMonth(a), end); out.push({ key: monthKey(a), a, z }); a = z; }
+    return out;
+  }
+  // 把一个月拖成 width 宽（单位：格）时，几天一格最接近
+  function stepFor(days, width) {
+    let best = 1;
+    for (let n = 2; n <= days; n++) if (Math.abs(Math.ceil(days / n) - width) < Math.abs(Math.ceil(days / best) - width)) best = n;
+    return best;
+  }
+  // months：{'2027-01': 3} 表示用户把 1 月拖成了 3 天一格，这个月不再按规矩分
+  function timeline(spans, from, to, months) {
+    const cuts = new Set([from, to + 1]), manual = months ? monthsOf(spans, from, to).filter((m) => months[m.key]) : [];
+    for (const m of manual) { cuts.add(m.a); cuts.add(m.z); }
     for (const b of spans) for (const c of [b.s, b.e + 1]) if (c > from && c <= to) cuts.add(c);
     const at = [...cuts].sort((a, b) => a - b), cols = [];
     for (let i = 0; i + 1 < at.length; i++) {
+      const mine = manual.find((m) => at[i] >= m.a && at[i] < m.z);
+      if (mine) { if (at[i] === mine.a) for (let q = mine.a, n = months[mine.key]; q < mine.z; q += n) cols.push({ d: q, n: Math.min(n, mine.z - q), man: true }); continue; }
       const a = at[i], z = at[i + 1], on = spans.filter((b) => b.s <= a && b.e >= z - 1);
       let d = a;
       const n = on.length ? Math.min(...on.map((b) => tierOf(b)[2])) : 1;
@@ -164,7 +186,8 @@
         if (lo < hi) {
           for (; d < lo; d++) cols.push({ d, n: 1 });
           for (; d + n <= hi; d += n) cols.push({ d, n });
-          if (hi - d > 2) { cols.push({ d, n: hi - d, rest: true }); d = hi; }
+          if (n > 8) for (; d + 5 <= hi; d += 5) cols.push({ d, n: 5 });
+          else if (hi - d > 2) { cols.push({ d, n: hi - d, rest: true }); d = hi; }
         }
       }
       for (; d < z; d++) cols.push({ d, n: 1 });
@@ -210,14 +233,16 @@
       };
     });
     for (const t of tasks) t.preds = t.preds.filter((p, i, a) => p.id !== t.id && seen.has(p.id) && a.findIndex((x) => x.id === p.id) === i);
+    const months = {};
+    for (const [k, v] of Object.entries(raw.months && typeof raw.months === 'object' ? raw.months : {})) if (/^\d{4}-(0[1-9]|1[0-2])$/.test(k) && Number.isInteger(v) && v >= 1 && v <= 31) months[k] = v;
     const kind = raw.kind === 'flow' ? 'flow' : 'gantt';
-    return { name: String(raw.name || '未命名项目').slice(0, 100), kind, tasks, ...(kind === 'flow' ? { flow: Flow.normalize(raw.flow, parseDate, today(), raw.name) } : {}) };
+    return { name: String(raw.name || '未命名项目').slice(0, 100), kind, tasks, ...(Object.keys(months).length ? { months } : {}), ...(kind === 'flow' ? { flow: Flow.normalize(raw.flow, parseDate, today(), raw.name) } : {}) };
   }
   function serialize(p) {
-    return { format: 'hengdao', version: 1, name: p.name, kind: p.kind || 'gantt',
+    return { format: 'hengdao', version: 1, name: p.name, kind: p.kind || 'gantt', ...(p.months && Object.keys(p.months).length ? { months: p.months } : {}),
       ...(p.kind === 'flow' ? { flow: { ...p.flow, start: toISO(p.flow.start) } } : {}),
       tasks: p.tasks.map((t) => ({ id: t.id, name: t.name, start: toISO(t.start) || null, end: toISO(t.end) || null, duration: t.duration || null, ...(t.color ? { color: t.color } : {}), preds: t.preds })) };
   }
 
-  return { DAY, TYPES, MAX_DURATION, ymd, parts, toISO, today, parseDate, STEPS, REST, timeline, colPos, shade, schedule, dependents, setField, removeTask, summary, predText, normalize, serialize };
+  return { DAY, TYPES, MAX_DURATION, ymd, parts, toISO, today, parseDate, STEPS, REST, MANUAL, monthsOf, stepFor, timeline, colPos, shade, schedule, dependents, setField, removeTask, summary, predText, normalize, serialize };
 });

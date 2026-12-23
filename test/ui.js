@@ -84,6 +84,15 @@ const S = [['土方开挖','6-1','6-3',3],['基础处理','6-2','6-4',3],['基�
   }
   assert.equal(await w.textContent('#st-d'), '112 天'); assert.equal(await val(4, 'end'), '2027-04-17'); assert.match(await w.textContent('#axis'), /(每格)?15天/); assert.ok(await w.evaluate(() => document.getElementById('scroll').scrollWidth <= document.getElementById('scroll').clientWidth + 1)); await w.evaluate(() => { document.activeElement.blur(); document.getElementById('toast').hidden = true; }); await shot('18-long');
   for (const [i, d, n] of [[3, 124, 20], [4, 21, 8]]) { await w.fill(`.r:nth-child(${i}) [data-f=duration]`, String(d)); await w.keyboard.press('Enter'); assert.ok(await w.locator(`#axis rect[data-n="${n}"]`).count(), n + ' 天一格'); }
+  // 拖月份分格线
+  const grip = async (m) => { const b = await w.locator(`.grip[data-m="${m}"]`).boundingBox(); return [b.x + 5, b.y + 20]; }, manual = () => w.evaluate(() => JSON.stringify(P.months || {}));
+  let [gx, gy] = await grip('2027-04'); await w.mouse.move(gx, gy); await w.mouse.down(); await w.mouse.move(gx - 40, gy, { steps: 6 }); await w.mouse.move(gx - 2000, gy, { steps: 4 }); assert.match(await w.textContent('#drag-tip'), /4月：每格 30 天/); await w.mouse.move(gx + 2000, gy, { steps: 4 }); assert.match(await w.textContent('#drag-tip'), /每格 1 天/);
+  const mid = await w.evaluate(() => axisInfo.X(axisInfo.months.find((q) => q.key === '2027-04').a) + 10 * dayW + document.getElementById('axis').getBoundingClientRect().left); await w.mouse.move(mid, gy, { steps: 3 }); await shot('23-drag'); await w.mouse.up();
+  assert.equal(await manual(), '{"2027-04":3}'); assert.ok(await w.locator('#axis rect[data-n="man3"]').count()); assert.equal(await w.isVisible('#drag-tip'), false); assert.equal(await val(3, 'duration'), '124');
+  await w.click('#undo'); assert.equal(await manual(), '{}'); await w.click('#redo'); assert.equal(await manual(), '{"2027-04":3}');
+  await w.waitForTimeout(600); [gx, gy] = await grip('2027-04'); await w.evaluate(() => { document.getElementById('scroll').scrollLeft = 0; }); await w.locator('.grip[data-m="2027-04"]').dblclick(); assert.equal(await manual(), '{}');
+  await w.locator('.grip[data-m="2027-01"]').click({ button: 'right' }); assert.match(await w.textContent('#menu'), /1月恢复自动/); await w.click('#menu button:has-text("每格 5 天")'); assert.equal(await manual(), '{"2027-01":5}'); assert.ok(await w.evaluate(() => document.querySelector('.head .left').scrollHeight <= 57), '表头说明溢出'); await shot('24-manual'); await w.click('#mauto'); assert.equal(await w.isVisible('#mauto'), false); assert.equal(await manual(), '{}');
+  await w.click('#zfit');
   // 右键改颜色：只变这一条
   const barFill = (i) => w.locator('#chart .bar').nth(i).evaluate((e) => getComputedStyle(e).fill);
   await w.locator('#chart g[data-id]').nth(1).click({ button: 'right' }); await w.click('#pal-sw [data-c="#DC2626"]'); assert.equal(await barFill(1), 'rgb(220, 38, 38)'); assert.match(await barFill(0), /glass/);

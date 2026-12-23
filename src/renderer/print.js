@@ -13,7 +13,7 @@
     for (const c of s) { if (width(out + c) > max - 1) break; out += c; }
     return out + '…';
   }
-  window.buildPrintHTML = function ({ title, rows, s, e, paper, nameHead = '施工工序', legend = [] }) {
+  window.buildPrintHTML = function ({ title, rows, s, e, paper, nameHead = '施工工序', legend = [], months }) {
     const A3 = paper === 'A3';
     const W = A3 ? 420 : 297, H = A3 ? 297 : 210, M = 10, k = A3 ? 1 : 0.8;
     const cols = [11, 48, 23, 23, 12].map((x) => x * k);
@@ -21,9 +21,9 @@
     const rowH = (rows.some((r) => r.bars) ? 12.5 : 7.6) * k, headH = 6.5 * k, top = M + 19 * k;
     const per = Math.floor((H - M - 6 - top - headH * 2) / rowH);
     const days = s == null || e == null ? 0 : e - s + 1;
-    const cw = W - M * 2 - left, cs = days ? E.timeline(rows.flatMap((r) => r.bars || (r.s != null && r.e != null ? [r] : [])), s, e) : [], dw = days ? cw / cs.length : 0, X = (d) => x0 + E.colPos(cs, d) * dw, x0 = M + left;
+    const cw = W - M * 2 - left, cs = days ? E.timeline(rows.flatMap((r) => r.bars || (r.s != null && r.e != null ? [r] : [])), s, e, months) : [], dw = days ? cw / cs.length : 0, X = (d) => x0 + E.colPos(cs, d) * dw, x0 = M + left;
     const pages = Math.max(1, Math.ceil(rows.length / per));
-    const steps = E.STEPS.filter((n) => cs.some((c) => c.n === n && !c.rest)), rest = cs.some((c) => c.rest), mon = (i) => i === 0 || E.parts(cs[i].d).m !== E.parts(cs[i - 1].d).m;
+    const steps = E.STEPS.filter((n) => cs.some((c) => c.n === n && !c.rest && !c.man)), man = cs.some((c) => c.man && c.n > 1), rest = cs.some((c) => c.rest), mon = (i) => i === 0 || E.parts(cs[i].d).m !== E.parts(cs[i - 1].d).m;
     const f = (n) => +n.toFixed(3);
     const text = (x, y, t, size, o = '') => `<text x="${f(x)}" y="${f(y + size * 0.36)}" font-size="${f(size)}" ${o}>${esc(t)}</text>`;
     const C = 'text-anchor="middle"';
@@ -43,7 +43,7 @@
       let lastNum = -99;
       cs.forEach((q, i) => {
         const d = E.parts(q.d), dx = x0 + i * dw, big = q.n > 1;
-        if (big) g += `<rect x="${f(dx)}" y="${f(top + headH)}" width="${f(dw + 0.05)}" height="${f(headH)}" fill="${q.rest ? E.REST : E.shade(q.n)}"/><rect x="${f(dx)}" y="${f(y1)}" width="${f(dw + 0.05)}" height="${f(yb - y1)}" fill="#EEF6F5"/>`;
+        if (big) g += `<rect x="${f(dx)}" y="${f(top + headH)}" width="${f(dw + 0.05)}" height="${f(headH)}" fill="${q.man ? E.MANUAL : q.rest ? E.REST : E.shade(q.n)}"/><rect x="${f(dx)}" y="${f(y1)}" width="${f(dw + 0.05)}" height="${f(yb - y1)}" fill="#EEF6F5"/>`;
         else if (d.w === 0 || d.w === 6) g += `<rect x="${f(dx)}" y="${f(y1)}" width="${f(dw)}" height="${f(yb - y1)}" fill="#F1F5F6"/>`;
         const sz = Math.max(1.9 * k, Math.min(2.7 * k, dw * 0.7)), mid = dx + dw / 2;
         if (q.rest) { const t = [q.n + '天', String(q.n)].find((x) => width(x) * sz < dw - 0.2) || String(q.n); lastNum = mid; g += text(mid, top + headH * 1.5, t, Math.min(sz, (dw * 0.95) / width(t)), C + ' font-weight="600" fill="#FFE2BF"'); }
@@ -81,7 +81,8 @@
       let lx = M;
       for (const n of steps) { const t = `每格 ${n} 天`; g += `<rect x="${f(lx)}" y="${f(H - M - 0.6 * k)}" width="${f(4 * k)}" height="${f(3 * k)}" fill="${E.shade(n)}"/>` + text(lx + 5.5 * k, H - M + k, t, 3 * k, 'fill="#1B2B30"'); lx += (n > 9 ? 25 : 23) * k; }
       if (rest) { g += `<rect x="${f(lx)}" y="${f(H - M - 0.6 * k)}" width="${f(4 * k)}" height="${f(3 * k)}" fill="${E.REST}"/>` + text(lx + 5.5 * k, H - M + k, '零头，格里写的是天数', 3 * k, 'fill="#1B2B30"'); lx += 42 * k; }
-      if (steps.length) { g += text(lx, H - M + k, '（其他格写的是第一天）', 3 * k, 'fill="#5B6B73"'); lx += 40 * k; }
+      if (man) { g += `<rect x="${f(lx)}" y="${f(H - M - 0.6 * k)}" width="${f(4 * k)}" height="${f(3 * k)}" fill="${E.MANUAL}"/>` + text(lx + 5.5 * k, H - M + k, '自己调的月份', 3 * k, 'fill="#1B2B30"'); lx += 29 * k; }
+      if (steps.length || man) { g += text(lx, H - M + k, '（其他格写的是第一天）', 3 * k, 'fill="#5B6B73"'); lx += 40 * k; }
       for (const [n, col] of legend) {
         const w = 5.5 * k + width(n) * 3 * k + 4 * k;
         if (lx + w > W - M - 40 * k) break;
