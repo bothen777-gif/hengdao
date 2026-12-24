@@ -61,8 +61,19 @@ test('拖月份分格线：越窄一格天数越多；只动这个月；能保�
   const s = D('2027-01-01'), sp = [{ s, e: s + 119 }], base = E.timeline(sp, s - 1, s + 120), t = E.timeline(sp, s - 1, s + 120, { '2027-02': 3 }), feb = t.filter((c) => c.man);
   assert.deepEqual(feb.map((c) => c.n), [...Array(9).fill(3), 1]); assert.equal(E.toISO(feb[0].d), '2027-02-01'); assert.equal(t.reduce((n, c) => n + c.n, 0), 122); assert.equal(base.reduce((n, c) => n + c.n, 0), 122);
   for (let i = 1; i < t.length; i++) assert.equal(t[i].d, t[i - 1].d + t[i - 1].n);
+  const jan = (l) => l.filter((c) => c.d + c.n <= D('2027-02-01')).map((c) => c.d + ':' + c.n).join(), apr = (l) => l.filter((c) => c.d >= D('2027-04-01')).map((c) => c.d + ':' + c.n).join(); assert.ok(jan(t).startsWith(jan(base))); assert.equal(apr(t), apr(base)); // 别的月份不动
   assert.equal(E.monthsOf(sp, s - 1, s + 120).map((m) => m.key).join(), '2027-01,2027-02,2027-03,2027-04');
   const q = E.normalize({ name: 'x', tasks: [], months: { '2027-02': 3, 'x': 2, '2027-13': 1, '2027-03': 99 } }); assert.deepEqual(q.months, { '2027-02': 3 }); assert.deepEqual(E.normalize(JSON.parse(JSON.stringify(E.serialize(q)))), q);
+});
+test('合并月份：并一块、改名、拆开、保存读回', () => {
+  const s = D('2027-06-06'), sp = [{ s, e: s + 169 }], key = '2027-07~2027-10';
+  assert.equal(E.joinKeys('2027-09', '2027-10'), '2027-09~2027-10'); assert.equal(E.joinKeys('2027-07', '2027-08~2027-10'), key);
+  assert.deepEqual(E.monthNames(key), ['2027年7、8、9、10月', '7、8、9、10月', '7-10月', '7-10']); assert.equal(E.monthNames('2027-12~2028-02')[0], '2027年12月、2028年1、2月');
+  assert.deepEqual(E.setMonths({ '2027-06': 2, '2027-08': 3, '2027-09~2027-10': 9 }, key, 40), { '2027-06': 2, [key]: 40 }); assert.equal(E.setMonths({ [key]: 40 }, key, 0), null); assert.deepEqual(E.setMonths({ [key]: 40 }, '2027-09', 3), { '2027-09': 3 });
+  assert.deepEqual(E.monthsOf(sp, s - 1, s + 170, { [key]: 40 }).map((m) => m.key), ['2027-06', key, '2027-11']);
+  const c = E.timeline(sp, s - 1, s + 170, { [key]: 40 }), g = c.filter((x) => x.grp); assert.deepEqual(g.map((x) => x.n), [40, 40, 40, 3]); assert.equal(c.reduce((n, x) => n + x.n, 0), 172);
+  assert.equal(c.filter((_, i) => E.newMonth(c, i)).length, 3);
+  const q = E.normalize({ name: 'x', tasks: [], months: { [key]: 40, '2027-10~2027-07': 5, '2027-08~x': 3 } }); assert.deepEqual(q.months, { [key]: 40 }); assert.deepEqual(E.normalize(JSON.parse(JSON.stringify(E.serialize(q)))), q);
 });
 test('照用户的例子：横道两端落在格子边上', () => {
   const b = (s, e) => ({ s: D(s), e: D(e) }), sp = [b('2026-12-27', '2026-12-29'), b('2026-12-30', '2027-01-03'), b('2027-01-02', '2027-04-11'), b('2027-04-12', '2027-04-17')];

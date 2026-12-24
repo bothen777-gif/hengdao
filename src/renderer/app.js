@@ -270,9 +270,9 @@ function drawAxis(sum, n, spans) {
   if (fit) dayW = Math.max(2, Math.min(60, room / need));
   else if (auto) dayW = Math.max(9, Math.min(26, room / need)); // 打开时尽量让整张图在窗口里看全
   while (cols.length * dayW < room - 0.01) { const l = cols[cols.length - 1]; cols.push({ d: l.d + l.n, n: 1 }); }
-  const N = cols.length, W = need * dayW <= room + 0.01 ? room : N * dayW, H = Math.max((n + 1) * ROW, $('scroll').clientHeight - HEAD - (W > room + 0.01 ? 18 : 0)); // 要左右拖时给底部滚动条留位置
+  const N = cols.length, W = Math.max(grip ? grip.W : 0, need * dayW <= room + 0.01 ? room : N * dayW), H = Math.max((n + 1) * ROW, $('scroll').clientHeight - HEAD - (W > room + 0.01 ? 18 : 0)); // 要左右拖时给底部滚动条留位置
   const X = (d) => E.colPos(cols, d) * dayW, f = (v) => +v.toFixed(2);
-  const newMonth = (i) => i === 0 || E.parts(cols[i].d).m !== E.parts(cols[i - 1].d).m;
+  const newMonth = (i) => E.newMonth(cols, i);
   let ax = '', bg = '', tint = '', lastNum = -99;
   const rests = cols.flatMap((c, i) => (c.rest ? [(i + 0.5) * dayW] : [])); // 零头格的天数一定要写出来，旁边的日期让位
   const labels = []; // 月份字占的位置，“每格5天”避开它们
@@ -281,16 +281,24 @@ function drawAxis(sum, n, spans) {
     if (newMonth(i)) {
       let j = i + 1; while (j < N && !newMonth(j)) j++;
       const len = (j - i) * dayW, label = len > 84 ? `${d.y}年${d.m}月` : len > 34 ? `${d.m}月` : len > 24 ? `${d.m}月` : len >= 10 ? `${d.m}` : '', small = len <= 34;
-      if (label) { ax += small ? `<text x="${f(x + len / 2)}" y="19" font-size="${len > 24 ? 11.5 : 11}" font-weight="600" text-anchor="middle" fill="#fff">${label}</text>` : `<text x="${f(x + 6)}" y="19" font-size="13" font-weight="600" fill="#fff">${label}</text>`; labels.push(small ? [x, x + len] : [x, x + 10 + label.length * 9.5]); }
+      if (c.grp) { // 合并的月份：放得下写全名，窄了分两行，再窄写 7-10月
+        const est = (t, z) => [...t].reduce((q, ch) => q + (ch.charCodeAt(0) > 255 ? z : z * 0.56), 0), names = E.monthNames(c.grp), tx = (t, y, z, o = '') => `<text x="${f(x + len / 2)}" y="${y}" font-size="${z}" font-weight="600" text-anchor="middle" fill="#fff"${o}>${t}</text>`;
+        const one = names.find((t) => est(t, 13) < len - 10), two = names[0].split('年').length === 2 && est(names[1], 11) < len - 4;
+        if (one === names[0]) ax += tx(one, 19, 13);
+        else if (two) ax += tx(names[0].split('年')[0] + '年', 11, 10) + tx(names[1], 24, 11);
+        else { const t = [names[2], names[3]].find((q) => est(q, 11) < len - 2); ax += t ? tx(t, 19, 11) : tx(names[3], 19, 10, len > 8 ? ` textLength="${f(len - 3)}" lengthAdjust="spacingAndGlyphs"` : ''); }
+        labels.push([x, x + len]);
+      } else if (label) { ax += small ? `<text x="${f(x + len / 2)}" y="19" font-size="${len > 24 ? 11.5 : 11}" font-weight="600" text-anchor="middle" fill="#fff">${label}</text>` : `<text x="${f(x + 6)}" y="19" font-size="13" font-weight="600" fill="#fff">${label}</text>`; labels.push(small ? [x, x + len] : [x, x + 10 + label.length * 9.5]); }
       if (i) { ax += `<path d="M${x} 0V${HEAD}" stroke="#5FA8A1"/>`; bg += `<path d="M${x} 0V${H}" stroke="#B9C7CC"/>`; }
     } else if (dayW >= 9) bg += `<path d="M${x} 0V${H}" stroke="#E3EAED"/>`;
     if (five) { tint += `<rect data-n="${c.man ? 'man' + c.n : c.rest ? 'rest' : c.n}" x="${x}" y="28" width="${f(dayW + 0.5)}" height="28" fill="${c.man ? E.MANUAL : c.rest ? E.REST : E.shade(c.n)}"/>`; bg = `<rect x="${x}" width="${f(dayW + 0.5)}" height="${H}" fill="${c.man ? '#EDF3FA' : '#EEF6F5'}"/>` + bg; }
     else if ((d.w === 0 || d.w === 6) && dayW >= 5) bg = `<rect x="${x}" width="${f(dayW)}" height="${H}" fill="#F3F7F8"/>` + bg;
     const mid = (i + 0.5) * dayW, daily = five || dayW >= 18 || dayW >= 14 || (d.d % 5 === 0 && d.d < 30);
-    if (c.rest) { if (dayW >= 8) { lastNum = mid; ax += `<text x="${f(mid)}" y="46" font-size="${dayW >= 24 ? 11 : dayW >= 12 ? 10.5 : 9}" font-weight="600" text-anchor="middle" fill="#FFE2BF">${c.n}${dayW >= 24 ? '天' : ''}</text>`; } }
+    if (c.grp) { if (mid - lastNum >= 22) { lastNum = mid + 8; ax += `<text x="${f(mid)}" y="46" font-size="${dayW >= 24 ? 10 : 9}" text-anchor="middle" fill="#fff">${d.m}/${d.d}</text>`; } }
+    else if (c.rest) { if (dayW >= 8) { lastNum = mid; ax += `<text x="${f(mid)}" y="46" font-size="${dayW >= 24 ? 11 : dayW >= 12 ? 10.5 : 9}" font-weight="600" text-anchor="middle" fill="#FFE2BF">${c.n}${dayW >= 24 ? '天' : ''}</text>`; } }
     else if (dayW >= 4 && !rests.some((q) => Math.abs(q - mid) < 13) && daily && mid - lastNum >= (dayW >= 14 ? 13 : 20)) { lastNum = mid; ax += `<text x="${f(mid)}" y="46" font-size="${dayW >= 18 ? 12 : 10.5}" text-anchor="middle" fill="${!five && (d.w === 0 || d.w === 6) ? '#B5DDD8' : '#fff'}">${d.d}</text>`; }
   });
-  for (let i = 0; i < N; i++) if (cols[i].n > 1 && !cols[i].rest && (i === 0 || cols[i - 1].n !== cols[i].n || cols[i - 1].rest || cols[i - 1].man !== cols[i].man || (cols[i].man && newMonth(i)))) {
+  for (let i = 0; i < N; i++) if (cols[i].n > 1 && !cols[i].rest && (i === 0 || cols[i - 1].n !== cols[i].n || cols[i - 1].rest || cols[i - 1].man !== cols[i].man || (cols[i].man && newMonth(i))) && !(cols[i].man && !newMonth(i))) {
     let j = i; while (j < N && cols[j].n === cols[i].n && !cols[j].rest && cols[j].man === cols[i].man && !(cols[i].man && j > i && newMonth(j))) j++;
     const put = (t, w) => { for (let x = i * dayW + 4; x + w <= j * dayW; x += 4) if (!labels.some(([a, z]) => x < z + 6 && x + w > a - 6)) { ax += `<text x="${f(x)}" y="19" font-size="11.5" fill="#FFD9B0">${t}</text>`; labels.push([x, x + w]); return true; } };
     put(`每格${cols[i].n}天`, cols[i].n > 9 ? 54 : 46) || put(`${cols[i].n}天`, cols[i].n > 9 ? 26 : 20);
@@ -300,8 +308,8 @@ function drawAxis(sum, n, spans) {
   if (cols.some((c) => c.man && c.n > 1)) keys.push([E.MANUAL, '自己调的']);
   $('h-step').innerHTML = keys.map(([c, t], i) => `<em><i style="background:${c}"></i>${keys.length > 4 && keys[i + 1] && /天$/.test(keys[i + 1][1]) ? t.slice(0, -1) : (i || keys.length > 3 || !/天$/.test(t) ? '' : '每格') + t}</em>`).join(' ');
   // 每个月右边的分格线都能拖
-  axisInfo = { X, months: E.monthsOf(spans, start, has ? sum.e : start) };
-  for (const m of axisInfo.months) ax += `<rect class="grip" data-m="${m.key}" x="${f(X(m.z) - 5)}" y="0" width="10" height="${HEAD}" fill="transparent"><title>左右拖动，调整${+m.key.slice(5)}月的疏密；双击恢复自动</title></rect>`;
+  axisInfo = { X, cols: (m) => E.timeline(spans, start, has ? sum.e + 1 : start + 2, m), months: E.monthsOf(spans, start, has ? sum.e : start, P.months) };
+  for (const m of axisInfo.months) ax += `<rect class="grip" data-m="${m.key}" x="${f(X(m.z) - 5)}" y="0" width="10" height="${HEAD}" fill="transparent"><title>左右拖动，调整${blockName(m.key)}的疏密；一直往左拖，会和前面的月份合并；双击恢复自动</title></rect>`;
   for (let i = 1; i <= n + 1; i++) bg += `<path d="M0 ${i * ROW - 0.5}H${f(W)}" stroke="#DCE4E7"/>`;
   const set = (el, h, html) => { el.setAttribute('width', f(W)); el.setAttribute('height', h); el.innerHTML = html; };
   return { X, f, show: (html) => { set($('axis'), HEAD, tint + ax); set($('chart'), H, bg + html); box.scrollLeft = left; box.scrollTop = top; keepLabels(); } };
@@ -316,7 +324,8 @@ function keepLabels() {
 }
 /* 拖月份的分格线：越窄，一格的天数越多 */
 let axisInfo = null, grip = null, lastGrip = {};
-const setMonth = (key, n) => { const m = { ...P.months }; if (n) m[key] = n; else delete m[key]; if (Object.keys(m).length) P.months = m; else delete P.months; };
+const blockName = (key) => E.monthNames(key)[1];
+const setMonth = (key, n) => { const m = E.setMonths(P.months, key, n); if (m) P.months = m; else delete P.months; };
 $('axis').onpointerdown = (e) => {
   const key = e.target.dataset.m; if (!key || e.button !== 0) return;
   if (locked()) return;
@@ -325,16 +334,24 @@ $('axis').onpointerdown = (e) => {
   const twice = lastGrip.key === key && e.timeStamp - lastGrip.t < 450; lastGrip = { key: twice ? '' : key, t: e.timeStamp };
   if (twice) return autoMonth(key);
   $('axis').setPointerCapture(e.pointerId);
-  const m = axisInfo.months.find((q) => q.key === key), box = $('axis').getBoundingClientRect();
+  const at = axisInfo.months.findIndex((q) => q.key === key), last = axisInfo.months[at], zx = axisInfo.X(last.z);
+  // 从哪个月并起，那个月的左边线会落在哪里
+  const blocks = axisInfo.months.slice(0, at + 1).map((q) => ({ ...q, x: E.colPos(axisInfo.cols(E.setMonths(P.months, E.joinKeys(q.key, key), 1)), q.a) * dayW }));
   fit = auto = false; // 拖的时候别的月份宽窄不能跟着变
-  grip = { key, days: m.z - m.a, off: e.clientX - box.left - axisInfo.X(m.z), before: P.months, n: null };
+  grip = { W: $('axis').width.baseVal.value, blocks, at, zx, off: e.clientX - $('axis').getBoundingClientRect().left - zx, before: P.months, key, n: null };
 };
 $('axis').onpointermove = (e) => {
   if (!grip) return;
-  const x = e.clientX - $('axis').getBoundingClientRect().left - grip.off, x0 = axisInfo.X(axisInfo.months.find((q) => q.key === grip.key).a), n = E.stepFor(grip.days, (x - x0) / dayW), tip = $('drag-tip');
-  tip.hidden = false; tip.textContent = `${+grip.key.slice(5)}月：每格 ${Math.min(n, grip.days)} 天`; tip.style.left = Math.min(e.clientX + 14, innerWidth - 130) + 'px'; tip.style.top = e.clientY + 18 + 'px';
-  if (n === grip.n || (grip.n === null && Math.abs(x - axisInfo.X(axisInfo.months.find((q) => q.key === grip.key).z)) < 4)) return;
-  grip.n = n; setMonth(grip.key, n); drawChart(sumCache);
+  const x = e.clientX - $('axis').getBoundingClientRect().left - grip.off, { blocks, at } = grip, tip = $('drag-tip');
+  if (grip.n === null && Math.abs(x - grip.zx) < 4) return;
+  let k = at; while (k > 0 && x < blocks[k].x - 6) k--; // 拖过了哪个月的左边，就把前一个月也并进来
+  const key = E.joinKeys(blocks[k].key, blocks[at].key), days = blocks[at].z - blocks[k].a, least = k < at || key.includes('~') ? Math.min(96, [...blockName(key)].reduce((q, ch) => q + (ch.charCodeAt(0) > 255 ? 11 : 6.2), 8)) : 0; // 合并后至少留够写“7、8、9、10月”的宽度
+  const n = E.stepFor(days, Math.max((x - blocks[k].x) / dayW, Math.ceil(least / dayW)));
+  tip.hidden = false; tip.textContent = `${blockName(key)}${k < at ? '合并' : ''}：每格 ${Math.min(n, days)} 天`; tip.style.left = Math.min(e.clientX + 14, innerWidth - 250) + 'px'; tip.style.top = e.clientY + 18 + 'px';
+  if (n === grip.n && key === grip.key) return;
+  grip.n = n; grip.key = key;
+  if (grip.before) P.months = grip.before; else delete P.months;
+  setMonth(key, n); drawChart(sumCache);
 };
 $('axis').onpointerup = $('axis').onpointercancel = (e) => {
   if (!grip) return;
@@ -348,8 +365,9 @@ $('mauto').onclick = autoAll;
 $('axis').oncontextmenu = (e) => {
   e.preventDefault(); if (!axisInfo) return;
   const x = e.clientX - $('axis').getBoundingClientRect().left, key = e.target.dataset.m, m = axisInfo.months.find((q) => (key ? q.key === key : x < axisInfo.X(q.z))); if (!m) return;
-  const name = +m.key.slice(5) + '月', set = (n) => () => change(() => setMonth(m.key, n));
+  const at = axisInfo.months.indexOf(m), prev = axisInfo.months[at - 1], name = blockName(m.key), set = (n) => () => change(() => setMonth(m.key, n));
   menu($('scroll'), [{ label: `${name}恢复自动`, off: !(P.months && P.months[m.key]), fn: () => autoMonth(m.key) }, { label: '所有月份恢复自动', off: !P.months, fn: autoAll },
+    { label: prev ? `和前面的${blockName(prev.key)}合并` : '和前一个月合并', off: !prev, fn: () => change(() => { const w = Math.max(1, Math.round((axisInfo.X(m.z) - axisInfo.X(prev.a)) / dayW / 2)); setMonth(E.joinKeys(prev.key, m.key), E.stepFor(m.z - prev.a, w)); }) },
     ...[1, 2, 3, 5, 10].map((n) => ({ label: `${name}改成每格 ${n} 天`, fn: set(n) }))], { x: e.clientX, y: e.clientY });
 };
 function drawChart(sum) {
@@ -484,14 +502,14 @@ function sheet() {
   if (P.kind === 'flow') return flowSheet();
   const sum = E.summary(P.tasks, sch);
   return { months: P.months, title: /横道图|进度/.test(P.name) ? P.name : P.name + '施工进度横道图', s: sum.s, e: sum.days ? sum.e : null,
-    rows: P.tasks.map((t) => { const r = sch.get(t.id); return { name: t.name, s: r.s, e: r.e, d: r.d, color: t.color, links: t.preds.map((p) => ({ row: P.tasks.findIndex((x) => x.id === p.id), type: p.type, lag: p.lag })) }; }) };
+    rows: P.tasks.map((t) => { const r = sch.get(t.id); return { name: t.name, s: r.s, e: r.e, d: r.d, color: t.color, pre: E.predText(t, P.tasks), links: t.preds.map((p) => ({ row: P.tasks.findIndex((x) => x.id === p.id), type: p.type, lag: p.lag })) }; }) };
 }
 async function doExport(fn) { if (locked()) return; const f = await tryDo(fn); if (f) toast('导出好了', { act: '打开所在文件夹', fn: () => tryDo(() => api.reveal(f)) }); }
 const pdf = (paper) => { const s = sheet(); return doExport(() => api.exportPdf(s.title, buildPrintHTML({ ...s, paper }))); };
 $('export').onclick = () => {
   const isFlow = P.kind === 'flow', off = isFlow ? !flowCalc.done : !P.tasks.length;
   menu($('export'), [
-    { label: 'Excel 表格', note: isFlow ? '进度图和流水参数各一张表' : '改日期或工期，后面的工序和横道跟着变', off, fn: () => doExport(() => api.exportExcel(sheet())) },
+    { label: 'Excel 表格', note: isFlow ? '进度图和流水参数各一张表' : '和软件里一样；另附一张能改日期的联动表', off, fn: () => doExport(() => api.exportExcel(sheet())) },
     { label: 'PDF，A3 横向', off, fn: () => pdf('A3') }, { label: 'PDF，A4 横向', off, fn: () => pdf('A4') },
     { label: '项目文件', note: '备份，或发给别人用本软件打开', fn: () => doExport(() => api.exportFile(E.serialize(P))) }
   ]);

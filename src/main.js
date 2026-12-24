@@ -3,7 +3,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron')
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const { buildWorkbook } = require('./excel');
+const { buildExcel } = require('./excel');
 
 app.commandLine.appendSwitch('lang', 'zh-CN');
 const DEV_DATA = !app.isPackaged && process.env.HENGDAO_DATA;
@@ -83,7 +83,7 @@ handle('export-excel', async (sheet) => {
   unlocked();
   const f = await ask(sheet.title, 'xlsx', 'Excel 工作簿');
   if (!f) return null;
-  fs.writeFileSync(f, Buffer.from(await buildWorkbook(sheet).xlsx.writeBuffer()));
+  fs.writeFileSync(f, await buildExcel(sheet));
   return f;
 });
 handle('export-pdf', async (title, html) => {

@@ -23,7 +23,7 @@
     const days = s == null || e == null ? 0 : e - s + 1;
     const cw = W - M * 2 - left, cs = days ? E.timeline(rows.flatMap((r) => r.bars || (r.s != null && r.e != null ? [r] : [])), s, e, months) : [], dw = days ? cw / cs.length : 0, X = (d) => x0 + E.colPos(cs, d) * dw, x0 = M + left;
     const pages = Math.max(1, Math.ceil(rows.length / per));
-    const steps = E.STEPS.filter((n) => cs.some((c) => c.n === n && !c.rest && !c.man)), man = cs.some((c) => c.man && c.n > 1), rest = cs.some((c) => c.rest), mon = (i) => i === 0 || E.parts(cs[i].d).m !== E.parts(cs[i - 1].d).m;
+    const steps = E.STEPS.filter((n) => cs.some((c) => c.n === n && !c.rest && !c.man)), man = cs.some((c) => c.man && c.n > 1), rest = cs.some((c) => c.rest), mon = (i) => E.newMonth(cs, i);
     const f = (n) => +n.toFixed(3);
     const text = (x, y, t, size, o = '') => `<text x="${f(x)}" y="${f(y + size * 0.36)}" font-size="${f(size)}" ${o}>${esc(t)}</text>`;
     const C = 'text-anchor="middle"';
@@ -46,14 +46,15 @@
         if (big) g += `<rect x="${f(dx)}" y="${f(top + headH)}" width="${f(dw + 0.05)}" height="${f(headH)}" fill="${q.man ? E.MANUAL : q.rest ? E.REST : E.shade(q.n)}"/><rect x="${f(dx)}" y="${f(y1)}" width="${f(dw + 0.05)}" height="${f(yb - y1)}" fill="#EEF6F5"/>`;
         else if (d.w === 0 || d.w === 6) g += `<rect x="${f(dx)}" y="${f(y1)}" width="${f(dw)}" height="${f(yb - y1)}" fill="#F1F5F6"/>`;
         const sz = Math.max(1.9 * k, Math.min(2.7 * k, dw * 0.7)), mid = dx + dw / 2;
-        if (q.rest) { const t = [q.n + '天', String(q.n)].find((x) => width(x) * sz < dw - 0.2) || String(q.n); lastNum = mid; g += text(mid, top + headH * 1.5, t, Math.min(sz, (dw * 0.95) / width(t)), C + ' font-weight="600" fill="#FFE2BF"'); }
+        if (q.grp) { const t = `${d.m}/${d.d}`, z = Math.min(sz, Math.max(1.7 * k, (dw * 0.95) / width('10/31'))); if (mid - lastNum >= width(t) * z * 0.75) { lastNum = mid + width(t) * z * 0.25; g += text(mid, top + headH * 1.5, t, z, C + ' fill="#fff"'); } }
+        else if (q.rest) { const t = [q.n + '天', String(q.n)].find((x) => width(x) * sz < dw - 0.2) || String(q.n); lastNum = mid; g += text(mid, top + headH * 1.5, t, Math.min(sz, (dw * 0.95) / width(t)), C + ' font-weight="600" fill="#FFE2BF"'); }
         else if ((big || dw >= 2.6 * k || (d.d % 5 === 0 && d.d < 30)) && mid - lastNum >= sz * 1.4) { lastNum = mid; g += text(mid, top + headH * 1.5, d.d, sz, C + ' fill="#fff"'); }
         if (dw >= 2 * k || mon(i)) g += lines(dx, y1, dx, yb, mon(i) ? '#9FB1B8' : '#E1E8EB');
         if (mon(i)) {
           let n = 1; while (i + n < cs.length && !mon(i + n)) n++;
-          const w = n * dw, long = `${d.y}年${d.m}月`, sz = 3.2 * k;
-          const lab = [long, `${d.m}月`, String(d.m)].find((t) => width(t) * sz < w - 0.6);
-          if (lab) g += text(dx + w / 2, top + headH / 2, lab, sz, C + ' fill="#fff" font-weight="600"');
+          const w = n * dw, names = E.monthNames(E.colKey(q)), sz = 3.2 * k;
+          const lab = names.find((t) => width(t) * sz < w - 0.6) || (q.grp ? names[3] : '');
+          if (lab) g += text(dx + w / 2, top + headH / 2, lab, Math.min(sz, (w - 0.4) / width(lab)), C + ' fill="#fff" font-weight="600"');
           if (i) g += lines(dx, top, dx, y1, '#7FB8B2');
         }
       });

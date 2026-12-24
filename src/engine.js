@@ -152,15 +152,42 @@
   const tierOf = (b) => TIERS.find((t) => b.e - b.s + 1 <= t[0]);
   const REST = '#8A4B12'; // 零头那一格的底色，格里写天数
   const MANUAL = '#2C5C8F'; // 用户拖过分格线的月份
-  const shade = (n) => ({ 2: '#0E6A62', 4: '#0D635C', 5: '#0C5B54', 8: '#0A4D47', 15: '#083B37', 20: '#042725' }[n]); // 表头底色，一格天数越多越深
+  const SHADES = { 2: '#0E6A62', 4: '#0D635C', 5: '#0C5B54', 8: '#0A4D47', 15: '#083B37', 20: '#042725' };
+  const shade = (n) => SHADES[Object.keys(SHADES).find((k) => +k >= n)] || SHADES[20]; // 被切开的格子按最接近的深浅 // 表头底色，一格天数越多越深
   const monthKey = (d) => { const p = parts(d); return `${p.y}-${String(p.m).padStart(2, '0')}`; };
   const nextMonth = (d) => { const p = parts(d); return p.m === 12 ? ymd(p.y + 1, 1, 1) : ymd(p.y, p.m + 1, 1); };
-  // 图上有横道的各个月：[{key, a, z}]，a 是第一天，z 是最后一天的后一天
-  function monthsOf(spans, from, to) {
+  // 月份块的键：单月 '2027-10'；几个月合并 '2027-07~2027-10'
+  const keyEnds = (key) => { const [a, b = a] = key.split('~'); return [a, b]; };
+  const joinKeys = (k1, k2) => (k1 === k2 ? k1 : `${keyEnds(k1)[0]}~${keyEnds(k2)[1]}`);
+  // 改一块的疏密（n=0 恢复自动）；和它重叠的旧设置去掉。返回新表，空了返回 null
+  function setMonths(months, key, n) {
+    const [a, b] = keyEnds(key), out = {};
+    for (const [k, v] of Object.entries(months || {})) { const [c, d] = keyEnds(k); if (d < a || c > b) out[k] = v; }
+    if (n) out[key] = n;
+    return Object.keys(out).length ? out : null;
+  }
+  // 表头上的叫法，从长到短：2027年7、8、9、10月 → 7、8、9、10月 → 7-10月 → 7-10
+  function monthNames(key) {
+    const [a, b] = keyEnds(key); let [y, m] = a.split('-').map(Number); const [y2, m2] = b.split('-').map(Number);
+    if (a === b) return [`${y}年${m}月`, `${m}月`, `${m}`];
+    const years = [], y1 = y, m1 = m;
+    while (y < y2 || (y === y2 && m <= m2)) { if (!years.length || years[years.length - 1][0] !== y) years.push([y, []]); years[years.length - 1][1].push(m); if (++m > 12) { m = 1; y++; } }
+    const all = years.map(([yy, ms]) => `${yy}年${ms.join('、')}月`).join('、');
+    return y1 === y2 ? [all, `${years[0][1].join('、')}月`, `${m1}-${m2}月`, `${m1}-${m2}`] : [all, `${y1}年${m1}月-${y2}年${m2}月`, `${m1}-${m2}月`, `${m1}-${m2}`];
+  }
+  const colKey = (c) => c.grp || monthKey(c.d);
+  const newMonth = (cols, i) => i === 0 || colKey(cols[i]) !== colKey(cols[i - 1]);
+  // 图上有横道的各个月（合并的算一块）：[{key, a, z}]，a 是第一天，z 是最后一天的后一天
+  function monthsOf(spans, from, to, months) {
     if (!spans.length) return [];
     let a = Math.max(from, Math.min(...spans.map((b) => b.s)));
     const end = Math.min(to, Math.max(...spans.map((b) => b.e))) + 1, out = [];
-    while (a < end) { const z = Math.min(nextMonth(a), end); out.push({ key: monthKey(a), a, z }); a = z; }
+    const groups = Object.keys(months || {}).filter((k) => k.includes('~'));
+    while (a < end) {
+      const mk = monthKey(a), g = groups.find((k) => { const [c, d] = keyEnds(k); return c <= mk && mk <= d; });
+      let z = nextMonth(a); if (g) while (monthKey(z) <= keyEnds(g)[1]) z = nextMonth(z);
+      z = Math.min(z, end); out.push({ key: g || mk, a, z }); a = z;
+    }
     return out;
   }
   // 把一个月拖成 width 宽（单位：格）时，几天一格最接近
@@ -170,14 +197,30 @@
     return best;
   }
   // months：{'2027-01': 3} 表示用户把 1 月拖成了 3 天一格，这个月不再按规矩分
+  // 自己调过的月份嵌进自动排的格子里：别的月份原样不动，只把跨进来的那一格切开
   function timeline(spans, from, to, months) {
-    const cuts = new Set([from, to + 1]), manual = months ? monthsOf(spans, from, to).filter((m) => months[m.key]) : [];
-    for (const m of manual) { cuts.add(m.a); cuts.add(m.z); }
+    const base = autoLine(spans, from, to), mine = months ? monthsOf(spans, from, to, months).filter((m) => months[m.key]) : [];
+    if (!mine.length) return base;
+    const cols = [];
+    let i = 0;
+    for (const c of base) {
+      let d = c.d; const z = c.d + c.n;
+      while (d < z) {
+        while (i < mine.length && mine[i].z <= d) i++;
+        const m = mine[i];
+        if (!m || m.a >= z) { cols.push(d === c.d ? c : { ...c, d, n: z - d }); break; }
+        if (d < m.a) { cols.push({ ...c, d, n: m.a - d }); d = m.a; }
+        if (d === m.a) for (let q = m.a, n = months[m.key]; q < m.z; q += n) cols.push({ d: q, n: Math.min(n, m.z - q), man: true, ...(m.key.includes('~') ? { grp: m.key } : {}) });
+        d = m.z;
+      }
+    }
+    return cols;
+  }
+  function autoLine(spans, from, to) {
+    const cuts = new Set([from, to + 1]);
     for (const b of spans) for (const c of [b.s, b.e + 1]) if (c > from && c <= to) cuts.add(c);
     const at = [...cuts].sort((a, b) => a - b), cols = [];
     for (let i = 0; i + 1 < at.length; i++) {
-      const mine = manual.find((m) => at[i] >= m.a && at[i] < m.z);
-      if (mine) { if (at[i] === mine.a) for (let q = mine.a, n = months[mine.key]; q < mine.z; q += n) cols.push({ d: q, n: Math.min(n, mine.z - q), man: true }); continue; }
       const a = at[i], z = at[i + 1], on = spans.filter((b) => b.s <= a && b.e >= z - 1);
       let d = a;
       const n = on.length ? Math.min(...on.map((b) => tierOf(b)[2])) : 1;
@@ -233,10 +276,13 @@
       };
     });
     for (const t of tasks) t.preds = t.preds.filter((p, i, a) => p.id !== t.id && seen.has(p.id) && a.findIndex((x) => x.id === p.id) === i);
-    const months = {};
-    for (const [k, v] of Object.entries(raw.months && typeof raw.months === 'object' ? raw.months : {})) if (/^\d{4}-(0[1-9]|1[0-2])$/.test(k) && Number.isInteger(v) && v >= 1 && v <= 31) months[k] = v;
+    let months = null;
+    for (const [k, v] of Object.entries(raw.months && typeof raw.months === 'object' ? raw.months : {})) {
+      const [a, b] = keyEnds(k), one = a === b;
+      if (/^\d{4}-(0[1-9]|1[0-2])(~\d{4}-(0[1-9]|1[0-2]))?$/.test(k) && a <= b && Number.isInteger(v) && v >= 1 && v <= (one ? 31 : 9999)) months = setMonths(months, one ? a : k, v);
+    }
     const kind = raw.kind === 'flow' ? 'flow' : 'gantt';
-    return { name: String(raw.name || '未命名项目').slice(0, 100), kind, tasks, ...(Object.keys(months).length ? { months } : {}), ...(kind === 'flow' ? { flow: Flow.normalize(raw.flow, parseDate, today(), raw.name) } : {}) };
+    return { name: String(raw.name || '未命名项目').slice(0, 100), kind, tasks, ...(months ? { months } : {}), ...(kind === 'flow' ? { flow: Flow.normalize(raw.flow, parseDate, today(), raw.name) } : {}) };
   }
   function serialize(p) {
     return { format: 'hengdao', version: 1, name: p.name, kind: p.kind || 'gantt', ...(p.months && Object.keys(p.months).length ? { months: p.months } : {}),
@@ -244,5 +290,5 @@
       tasks: p.tasks.map((t) => ({ id: t.id, name: t.name, start: toISO(t.start) || null, end: toISO(t.end) || null, duration: t.duration || null, ...(t.color ? { color: t.color } : {}), preds: t.preds })) };
   }
 
-  return { DAY, TYPES, MAX_DURATION, ymd, parts, toISO, today, parseDate, STEPS, REST, MANUAL, monthsOf, stepFor, timeline, colPos, shade, schedule, dependents, setField, removeTask, summary, predText, normalize, serialize };
+  return { DAY, TYPES, MAX_DURATION, ymd, parts, toISO, today, parseDate, STEPS, REST, MANUAL, joinKeys, setMonths, monthNames, colKey, newMonth, monthsOf, stepFor, timeline, colPos, shade, schedule, dependents, setField, removeTask, summary, predText, normalize, serialize };
 });
