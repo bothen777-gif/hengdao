@@ -9,7 +9,8 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/engine.test.js test/flow.test.js test/license.test.js test/excel.test.js",
-    "dist:win": "electron-builder --win --x64 --dir && node scripts/makeInstaller.js"
+    "dist:win": "electron-builder --win --x64 --dir && node scripts/makeInstaller.js",
+    "dist:win7": "electron-builder --win --x64 --dir --config.electronVersion=22.3.27 --config.directories.output=dist-win7 && node scripts/makeInstaller.js --win7"
   },
   "build": {
     "appId": "io.github.hengdao.app",

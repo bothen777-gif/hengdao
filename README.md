@@ -2,6 +2,7 @@
 <h1 align="center">横道图 · 施工进度计划</h1>
 <p align="center">横道图和流水施工两种项目，填上数据，进度图自动画出来。</p>
 <p align="center"><a href="https://github.com/bothen777-gif/hengdao/releases/latest"><b>下载最新版（Windows）</b></a></p>
+<p align="center">Windows 10 / 11 下载 <code>HengDao-Setup-版本号.exe</code>；Windows 7 SP1 / 8（64 位）下载 <code>HengDao-Setup-Win7-版本号.exe</code></p>
 
 ![主界面](docs/main.png)
 
@@ -57,6 +58,7 @@
 npm install
 npm start          # 运行
 npm test           # 计算规则测试
+npm run dist:win7  # 打 Windows 7 版安装包
 npm run dist:win   # 打 Windows 安装包，需要 NSIS 3
 ```
 

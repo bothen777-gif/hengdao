@@ -35,6 +35,9 @@ VIAddVersionKey /LANG=2052 "LegalCopyright" "MIT License"
 
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
+!include "LogicLib.nsh"
+!include "WinVer.nsh"
+!include "x64.nsh"
 !define MUI_ICON "..\build\icon.ico"
 !define MUI_UNICON "..\build\icon.ico"
 !define MUI_ABORTWARNING
@@ -52,6 +55,31 @@ VIAddVersionKey /LANG=2052 "LegalCopyright" "MIT License"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
+
+;
+; 先看系统合不合适，免得装上了打不开
+Function .onInit
+  ${IfNot} ${RunningX64}
+    MessageBox MB_OK|MB_ICONSTOP "这个软件需要 64 位的 Windows，这台电脑是 32 位的，装不了。" /SD IDOK
+    Abort
+  ${EndIf}
+!ifdef WIN7
+  ${IfNot} ${AtLeastWin7}
+    MessageBox MB_OK|MB_ICONSTOP "这个版本需要 Windows 7 或更新的系统。" /SD IDOK
+    Abort
+  ${EndIf}
+  ${If} ${IsWin7}
+  ${AndIfNot} ${AtLeastServicePack} 1
+    MessageBox MB_OK|MB_ICONSTOP "这台 Windows 7 还没有装 SP1 补丁，软件打不开。请先装 Windows 7 SP1，再来安装。" /SD IDOK
+    Abort
+  ${EndIf}
+!else
+  ${IfNot} ${AtLeastWin10}
+    MessageBox MB_OK|MB_ICONSTOP "这个安装包需要 Windows 10 或更新的系统。Windows 7、8 请下载文件名里带 Win7 的安装包。" /SD IDOK
+    Abort
+  ${EndIf}
+!endif
+FunctionEnd
 
 ; 始终装进名为 HengDao 的独立文件夹，卸载时就不会误删用户自己的文件
 Function DirLeave
