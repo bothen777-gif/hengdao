@@ -31,7 +31,7 @@ jobs:
           Start-Process $setup -ArgumentList '/S' -Wait
           $exe = "$env:LOCALAPPDATA\Programs\HengDao\HengDao.exe"
           if (!(Test-Path $exe)) { throw 'not installed' }
-          npm i --no-save playwright-core
+          npm i --no-save playwright-core@1.63.0
           $env:APP = $exe; node test/ui.js test-out
           if ($LASTEXITCODE -ne 0) { throw 'ui test failed' }
           Start-Sleep 2
@@ -85,7 +85,7 @@ jobs:
           Start-Process $setup -ArgumentList '/S' -Wait
           $exe = "$env:LOCALAPPDATA\Programs\HengDao\HengDao.exe"
           if (!(Test-Path $exe)) { throw 'not installed' }
-          npm i --no-save playwright-core
+          npm i --no-save playwright-core@1.63.0
           $env:APP = $exe; node test/ui.js test-out
           if ($LASTEXITCODE -ne 0) { throw 'ui test failed' }
           Start-Sleep 2
