@@ -93,6 +93,14 @@ const S = [['土方开挖','6-1','6-3',3],['基础处理','6-2','6-4',3],['基�
   await w.click('#undo'); assert.equal(await manual(), '{}'); await w.click('#redo'); assert.equal(await manual(), '{"2027-04":3}');
   await w.waitForTimeout(600); [gx, gy] = await grip('2027-04'); await w.evaluate(() => { document.getElementById('scroll').scrollLeft = 0; }); await w.locator('.grip[data-m="2027-04"]').dblclick(); assert.equal(await manual(), '{}');
   await w.locator('.grip[data-m="2027-01"]').click({ button: 'right' }); assert.match(await w.textContent('#menu'), /1月恢复自动/); await w.click('#menu button:has-text("每格 5 天")'); assert.equal(await manual(), '{"2027-01":5}'); assert.ok(await w.evaluate(() => document.querySelector('.head .left').scrollHeight <= 57), '表头说明溢出'); await shot('24-manual'); await w.click('#mauto'); assert.equal(await w.isVisible('#mauto'), false); assert.equal(await manual(), '{}');
+  // 天与天之间的线：任意一条都能拖，变的是它所在的月；双击恢复
+  const day = w.locator('.dgrip[data-m="2027-05"]'), nd = await day.count(); assert.ok(nd > 5); const before = await w.evaluate(() => axisInfo.X(axisInfo.months.find((q) => q.key === '2027-05').z));
+  for (const i of [0, Math.floor(nd / 2)]) {
+    let b = await day.nth(i).boundingBox(); assert.equal(await day.nth(i).evaluate((e) => getComputedStyle(e).cursor), 'ew-resize'); const cx = b.x + b.width / 2, left = await bx('2027-05');
+    await w.mouse.move(cx, b.y + 15); await w.mouse.down(); await w.mouse.move(left + (cx - left) * 0.4, b.y + 15, { steps: 5 }); assert.match(await w.textContent('#drag-tip'), /^5月：每格 \d+ 天/); if (i) await shot('26-daydrag'); await w.mouse.up();
+    assert.match(await manual(), /^\{"2027-05":([2-9]|\d\d)\}$/); assert.ok(await w.evaluate(() => axisInfo.X(axisInfo.months.find((q) => q.key === '2027-05').z)) < before);
+    await w.waitForTimeout(500); await day.first().dblclick(); assert.equal(await manual(), '{}');
+  }
   await w.locator('.grip[data-m="2027-04"]').click({ button: 'right' }); await w.click('#menu button:has-text("和前面的3月合并")'); assert.match(await manual(), /"2027-03~2027-04":/); await w.locator('.grip[data-m="2027-03~2027-04"]').click({ button: 'right' }); await w.click('#menu button:has-text("和前面的2月合并")'); assert.match(await manual(), /^\{"2027-02~2027-04":\d+\}$/); await shot('25-merge'); await w.click('#mauto'); assert.equal(await manual(), '{}');
   await w.click('#zfit');
   // 右键改颜色：只变这一条

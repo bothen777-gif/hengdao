@@ -309,6 +309,12 @@ function drawAxis(sum, n, spans) {
   $('h-step').innerHTML = keys.map(([c, t], i) => `<em><i style="background:${c}"></i>${keys.length > 4 && keys[i + 1] && /天$/.test(keys[i + 1][1]) ? t.slice(0, -1) : (i || keys.length > 3 || !/天$/.test(t) ? '' : '每格') + t}</em>`).join(' ');
   // 每个月右边的分格线都能拖
   axisInfo = { X, cols: (m) => E.timeline(spans, start, has ? sum.e + 1 : start + 2, m), months: E.monthsOf(spans, start, has ? sum.e : start, P.months) };
+  // 月份里面天与天之间的线也能拖，作用在它所在的那个月（只占下面日期那一行）
+  if (dayW >= 5) for (let i = 1, q = 0; i < N; i++) {
+    while (q < axisInfo.months.length && axisInfo.months[q].z <= cols[i].d) q++;
+    const m = axisInfo.months[q]; if (!m) break;
+    if (cols[i].d > m.a) { const g = Math.min(8, dayW * 0.6); ax += `<rect class="dgrip" data-m="${m.key}" data-x="${f(i * dayW)}" x="${f(i * dayW - g / 2)}" y="28" width="${f(g)}" height="28" fill="transparent"><title>左右拖动，调整${blockName(m.key)}的疏密；双击恢复自动</title></rect>`; }
+  }
   for (const m of axisInfo.months) ax += `<rect class="grip" data-m="${m.key}" x="${f(X(m.z) - 5)}" y="0" width="10" height="${HEAD}" fill="transparent"><title>左右拖动，调整${blockName(m.key)}的疏密；一直往左拖，会和前面的月份合并；双击恢复自动</title></rect>`;
   for (let i = 1; i <= n + 1; i++) bg += `<path d="M0 ${i * ROW - 0.5}H${f(W)}" stroke="#DCE4E7"/>`;
   const set = (el, h, html) => { el.setAttribute('width', f(W)); el.setAttribute('height', h); el.innerHTML = html; };
@@ -338,12 +344,15 @@ $('axis').onpointerdown = (e) => {
   // 从哪个月并起，那个月的左边线会落在哪里
   const blocks = axisInfo.months.slice(0, at + 1).map((q) => ({ ...q, x: E.colPos(axisInfo.cols(E.setMonths(P.months, E.joinKeys(q.key, key), 1)), q.a) * dayW }));
   fit = auto = false; // 拖的时候别的月份宽窄不能跟着变
-  grip = { W: $('axis').width.baseVal.value, blocks, at, zx, off: e.clientX - $('axis').getBoundingClientRect().left - zx, before: P.months, key, n: null };
+  const line = e.target.dataset.x == null ? zx : +e.target.dataset.x; // 拖的是哪条线
+  grip = { line, W: $('axis').width.baseVal.value, blocks, at, zx, off: e.clientX - $('axis').getBoundingClientRect().left - line, before: P.months, key, n: null };
 };
 $('axis').onpointermove = (e) => {
   if (!grip) return;
-  const x = e.clientX - $('axis').getBoundingClientRect().left - grip.off, { blocks, at } = grip, tip = $('drag-tip');
-  if (grip.n === null && Math.abs(x - grip.zx) < 4) return;
+  let x = e.clientX - $('axis').getBoundingClientRect().left - grip.off;
+  const { blocks, at } = grip, tip = $('drag-tip'), x0 = blocks[at].x;
+  if (grip.n === null && Math.abs(x - grip.line) < 3) return;
+  if (x > x0) x = x0 + (x - x0) * (grip.zx - x0) / Math.max(1, grip.line - x0); // 拖中间的线：整个月按同样的比例变
   let k = at; while (k > 0 && x < blocks[k].x - 6) k--; // 拖过了哪个月的左边，就把前一个月也并进来
   const key = E.joinKeys(blocks[k].key, blocks[at].key), days = blocks[at].z - blocks[k].a, least = k < at || key.includes('~') ? Math.min(96, [...blockName(key)].reduce((q, ch) => q + (ch.charCodeAt(0) > 255 ? 11 : 6.2), 8)) : 0; // 合并后至少留够写“7、8、9、10月”的宽度
   const n = E.stepFor(days, Math.max((x - blocks[k].x) / dayW, Math.ceil(least / dayW)));
