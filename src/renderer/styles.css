@@ -89,10 +89,10 @@ fieldset{border:0;padding:0;margin:4px 24px 14px;display:grid;grid-template-colu
 @media (max-height:760px){#flow{max-height:44vh}}
 #w-table th.sg{padding:0;border-top:4px solid var(--c)}#w-table th input{width:100%;min-width:64px;height:33px;border:0;border-radius:0;background:none;text-align:center;font-size:13px;font-weight:600;padding:0 4px;color:var(--fg)}#w-table th input:hover{background:var(--soft)}#w-table th input:focus{background:#fff}
 
-#lic{width:480px}#lic form{padding-top:22px}#lic h2,#lic p,#lic label{margin:0 24px 12px}#lic p{color:var(--mut)}#lic #lic-e{color:var(--bad);font-size:13px;min-height:20px;margin-bottom:0}
+#lic{width:660px}.lic-b{display:grid;grid-template-columns:232px 1fr;padding:4px 24px 0 18px}#lic figure{margin:0;text-align:center}#lic figure img{display:block;margin:0 auto}#lic figcaption{font-weight:600;font-size:15px;margin-top:4px;color:var(--pri)}#lic .lic-b label,#lic .lic-b p{margin:0 0 12px 18px}#lic form{padding-top:22px}#lic h2,#lic p,#lic label{margin:0 24px 12px}#lic p{color:var(--mut)}#lic #lic-e{color:var(--bad);font-size:13px;min-height:20px;margin-bottom:0}
 .mc{display:flex;gap:8px}.mc input{font-family:Consolas,monospace;letter-spacing:.5px;user-select:text}#lic .mc .btn{height:38px;color:var(--fg)}
 #lic textarea{font:13px/1.5 Consolas,monospace;border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:none;color:var(--fg);word-break:break-all}#lic textarea:focus{outline:2px solid var(--pri);outline-offset:-1px}
-#lic-btn.warn{color:var(--acc-t);border-color:#F3C3A4;background:var(--acc-soft)}
+.reg.warn{color:var(--acc-t);border-color:#F3C3A4;background:var(--acc-soft)}
 
 #pal{position:fixed;z-index:25;width:292px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:0 14px 40px #12302E3D}#pal h3{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:10px}
 #pal-sw{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-bottom:12px}#pal-sw button{height:27px;border:1px solid #0000001f;border-radius:6px;cursor:pointer;padding:0}#pal-sw button:hover{transform:scale(1.1)}#pal-sw button[aria-pressed=true]{outline:2px solid var(--fg);outline-offset:1px}

@@ -63,24 +63,28 @@ function ask({ title, text, input, ok, danger, kinds }) {
   });
 }
 
-/* ---------- 试用和激活 ---------- */
-let L = { activated: true, expired: false };
+/* ---------- 免费期和注册 ---------- */
+let L = { state: 'free', expired: false };
 async function checkLic() {
-  L = (await tryDo(() => api.license())) || L;
-  $('lic-btn').hidden = !L.expired; // 试用期内什么都不提示
+  L = (await tryDo(() => api.license())) || L; // 没到期时什么都不弹
+  for (const b of document.querySelectorAll('.reg')) b.classList.toggle('warn', L.expired);
 }
 function showLic() {
+  const day = (L.until || '').replace(/^(\d+)-0?(\d+)-0?(\d+)$/, '$1年$2月$3日');
+  $('lic-h').textContent = !L.expired ? '注册' : L.state === 'free' ? '免费使用已满一年，请注册' : '注册已到期，请续期';
+  $('lic-p').textContent = L.expired ? '已有的项目还能打开看，注册后才能继续编辑、新建和导出。' : L.state === 'forever' ? '这台电脑已经终身注册，可以一直使用。' : L.state === 'timed' ? `已注册，可以用到 ${day}。` : `现在免费使用，可以用到 ${day}。`;
   $('lic-m').value = L.machine || ''; $('lic-c').value = ''; $('lic-e').textContent = '';
   if (!$('lic').open) $('lic').showModal();
-  $('lic-c').focus();
+  (L.expired ? $('lic-c') : $('lic-no')).focus();
 }
 const locked = () => { if (L.expired) showLic(); return L.expired; };
-$('lic-btn').onclick = showLic; $('lic-no').onclick = () => $('lic').close();
+for (const b of document.querySelectorAll('.reg')) b.onclick = async () => { await checkLic(); showLic(); };
+$('lic-no').onclick = () => $('lic').close();
 $('lic-copy').onclick = () => { $('lic-m').select(); document.execCommand('copy'); $('lic-copy').textContent = '已复制'; setTimeout(() => { $('lic-copy').textContent = '复制'; }, 1500); };
 $('lic').querySelector('form').onsubmit = async (e) => {
   e.preventDefault();
-  if (!$('lic-c').value.trim()) { $('lic-e').textContent = '请先粘贴激活码'; return; }
-  try { L = await api.activate($('lic-c').value); await checkLic(); $('lic').close(); toast('激活成功，可以一直使用了'); } catch (x) { $('lic-e').textContent = x.message; }
+  if (!$('lic-c').value.trim()) { $('lic-e').textContent = '请先粘贴注册码'; return; }
+  try { L = await api.activate($('lic-c').value); await checkLic(); $('lic').close(); toast(L.state === 'forever' ? '注册成功，可以一直使用了' : `注册成功，可以用到 ${L.until}`); } catch (x) { $('lic-e').textContent = x.message; }
 };
 
 /* ---------- 选日期 ---------- */

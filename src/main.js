@@ -15,7 +15,7 @@ const lic = () => license || (license = require('./license').create({
   codeFile: path.join(app.getPath('userData'), 'license.key'),
   trialFiles: [path.join(app.getPath('userData'), 'trial.dat'), path.join(DEV_DATA || process.env.LOCALAPPDATA || app.getPath('appData'), 'HengDaoState', 'trial.dat')]
 }));
-const unlocked = () => { if (lic().status().expired) throw new Error('试用期已到，激活后才能继续编辑和导出'); };
+const unlocked = () => { if (lic().status().expired) throw new Error('使用期已到，注册后才能继续编辑和导出'); };
 const dir = () => { const d = path.join(app.getPath('userData'), 'projects'); fs.mkdirSync(d, { recursive: true }); return d; };
 const fileOf = (id) => {
   if (!/^[0-9a-f-]{36}$/.test(String(id))) throw new Error('项目编号无效');

@@ -116,22 +116,27 @@ const S = [['土方开挖','6-1','6-3',3],['基础处理','6-2','6-4',3],['基�
   await w.locator('#chart g[data-id]').nth(2).click({ button: 'right' }); await w.click('#pal-sw [data-c="#EA580C"]'); await w.click('#pal-def'); assert.match(await barFill(2), /glass/); await w.click('#pal-sw [data-c="#EA580C"]'); await w.keyboard.press('Escape'); assert.equal(await w.isVisible('#pal'), false);
   await w.click('.ghost .nm'); await w.fill('#f-name', '主体结构'); await w.fill('#f-dur', '50'); await w.click('#preds .p:nth-child(4)'); await w.click('#dlg-ok'); await w.evaluate(() => document.activeElement.blur()); await shot('19-steps'); await w.fill('.r:nth-child(3) [data-f=duration]', '260'); await w.keyboard.press('Enter'); await w.evaluate(() => document.activeElement.blur()); assert.match(await w.textContent('#h-step'), /8天.*20天/); await shot('22-twenty');
   for (const k of [1, 2]) { await w.click('#export'); await w.click(`#menu button:nth-child(${k})`); await w.waitForSelector('#toast button'); await w.evaluate(() => { document.getElementById('toast').hidden = true; }); }
-  await w.click('#back'); await w.waitForSelector('.go'); assert.equal(await w.isVisible('#lic-btn'), false); assert.equal(await w.isVisible('#lic'), false); // 试用期内没有任何提示
+  await w.click('#back'); await w.waitForSelector('.go'); assert.equal(await w.isVisible('#lic'), false); // 免费期内不弹窗
+  await w.click('#home .reg'); assert.match(await w.textContent('#lic-p'), /现在免费使用，可以用到 \d+年/); assert.match(await w.textContent('#lic figcaption'), /^加作者好友索取注册码$/); assert.ok(await w.evaluate(() => document.querySelector('#lic img').naturalWidth > 400)); await shot('15-reg'); await w.click('#lic-no'); await w.click('.go >> text=某某项目'); await w.click('#editor .reg'); assert.equal(await w.isVisible('#lic img'), true); assert.ok(await w.evaluate(() => { const b = document.querySelector('#editor .reg').getBoundingClientRect(); return b.right <= innerWidth; })); await w.click('#lic-no'); await shot('15-editor');
   await app.close();
   const win = process.env.APP && process.env.CI && process.platform === 'win32'; // 安装版只在 CI 的一次性 Windows 里测到期
   if (!process.env.APP || win) {
-    const Lic = require('../src/license'), m = Lic.machineCode(), t = Date.now() - 31 * 864e5;
+    const Lic = require('../src/license'), m = Lic.machineCode(), t = Date.now() - 367 * 864e5;
     const files = win ? [path.join(process.env.APPDATA, 'HengDao', 'trial.dat'), path.join(process.env.LOCALAPPDATA, 'HengDaoState', 'trial.dat')] : ['trial.dat', 'HengDaoState/trial.dat'].map((f) => path.join(out, 'data', f));
     if (win) for (const f of files) assert.ok(fs.existsSync(f), '试用记录没写到 ' + f);
     for (const f of files) Lic.writeTrial(f, m, { first: t, seen: t });
-    [app, w] = await launch(); await w.waitForSelector('#lic[open]'); await shot('16-expired'); assert.equal(await w.inputValue('#lic-m'), m); fs.writeFileSync(path.join(out, 'machine.txt'), m);
+    [app, w] = await launch(); await w.waitForSelector('#lic[open]'); assert.match(await w.textContent('#lic-h'), /满一年/); await shot('16-expired'); assert.equal(await w.inputValue('#lic-m'), m); fs.writeFileSync(path.join(out, 'machine.txt'), m);
     await w.fill('#lic-c', 'abcd'); await w.click('#lic-ok'); await w.waitForFunction(() => /不对/.test(document.getElementById('lic-e').textContent)); await w.click('#lic-no');
     await w.click('#new'); assert.equal(await w.isVisible('#lic'), true); await w.click('#lic-no');
     await w.click('.go >> text=某某项目'); await w.fill('.r:nth-child(1) [data-f=duration]', '9'); await w.keyboard.press('Enter'); await w.waitForSelector('#lic[open]'); await w.click('#lic-no'); assert.equal(await val(1, 'duration'), '7');
     if (process.env.KEYGEN) { // 作者本机：用真正的生成器页面签发并激活
-      const b = await require('playwright').chromium.launch(), g = await b.newPage(); await g.goto('file://' + process.env.KEYGEN); await g.fill('#m', m.toLowerCase()); await g.fill('#n', '测试'); await g.click('#go'); const code = await g.inputValue('#c'); await g.screenshot({ path: path.join(out, '17-keygen.png') }); await b.close();
-      await w.click('#back'); await w.click('#lic-btn'); await w.fill('#lic-c', code); await w.click('#lic-ok'); await w.waitForFunction(() => /激活成功/.test(document.getElementById('toast').textContent));
-      await app.close(); [app, w] = await launch(); await w.waitForSelector('.go'); assert.equal(await w.isVisible('#lic-btn'), false); await w.click('.go >> text=某某项目'); await w.fill('.r:nth-child(1) [data-f=duration]', '9'); await w.keyboard.press('Enter'); assert.equal(await val(1, 'duration'), '9'); console.log('KEYGEN OK');
+      const b = await require('playwright').chromium.launch(), g = await b.newPage(); await g.goto('file://' + process.env.KEYGEN); const y = new Date().getFullYear();
+      const make = async (v) => { await g.fill('#m', m.toLowerCase()); await g.fill('#n', '测试'); await g.check(`[name=y][value="${v}"]`); await g.click('#go'); return g.inputValue('#c'); };
+      const enter = async (code, ok) => { await w.click('.reg:visible'); await w.fill('#lic-c', code); await w.click('#lic-ok'); await w.waitForFunction((t) => document.getElementById('toast').textContent.includes(t), ok); assert.equal(await w.isVisible('#lic'), false); };
+      const one = await make(1); await g.screenshot({ path: path.join(out, '17-keygen.png') }); assert.equal(one.length, 90);
+      await w.click('#back'); await enter(one, `可以用到 ${y + 1}-`); await enter(await make(2), `可以用到 ${y + 3}-`); // 第二次从上次到期那天接着算
+      await app.close(); [app, w] = await launch(); await w.waitForSelector('.go'); assert.equal(await w.isVisible('#lic'), false); await w.click('.go >> text=某某项目'); await w.fill('.r:nth-child(1) [data-f=duration]', '9'); await w.keyboard.press('Enter'); assert.equal(await val(1, 'duration'), '9');
+      await enter(await make(0), '一直使用'); await b.close(); console.log('KEYGEN OK');
     }
     await app.close(); console.log('EXPIRED OK');
   }
