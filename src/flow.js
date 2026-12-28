@@ -64,7 +64,8 @@
   const COLORS = ['#E3A600', '#16A34A', '#DC2626', '#2563EB', '#9333EA', '#0D9488', '#DB2777', '#78716C'];
   const color = (j) => COLORS[j % COLORS.length];
   const isColor = (c) => /^#[0-9a-f]{6}$/i.test(c);
-  const colorOf = (flow, j) => (flow.colors && flow.colors[j]) || color(j); // 用户改过的优先
+  // 用户改过的优先：先看这一道工序的这一段（proc 的 colors），再看整栋楼
+  const colorOf = (flow, j, i) => (i != null && flow.procs[i].colors && flow.procs[i].colors[j]) || (flow.colors && flow.colors[j]) || color(j);
   // 接着前面的叫法起名：A楼、B楼 → C楼；1段、2段 → 3段；1#楼 → 2#楼
   function nextName(names) {
     const last = names[names.length - 1] || '', n = names.length;
@@ -113,6 +114,7 @@
     flow.names = names;
     if (flow.colors) flow.colors = Array.from({ length: m }, (_, j) => flow.colors[j] || null);
     for (const p of flow.procs) {
+      if (p.colors) p.colors = Array.from({ length: m }, (_, j) => p.colors[j] || null);
       const u = p.t.every((v) => v != null) && uniform(p.t);
       p.t = Array.from({ length: m }, (_, j) => (j < p.t.length ? p.t[j] : u ? p.t[0] : null));
     }
@@ -124,7 +126,7 @@
     const src = f && typeof f === 'object' ? f : {}, segs = int(src.segs, 1, MAX_SEG, 4);
     const flow = { start: parseDate(src.start) ?? today, segs, names: Array.from({ length: segs }, (_, j) => String((Array.isArray(src.names) && src.names[j]) || j + 1 + '段').slice(0, 12)), mode: src.mode === 'multi' ? 'multi' : 'single',
       procs: (Array.isArray(src.procs) ? src.procs : []).slice(0, 300).map((p, i) => ({ id: 'p' + i + '_' + String((p && p.id) || '').slice(-8), name: String((p && p.name) || '').slice(0, 100),
-        t: Array.from({ length: segs }, (_, j) => int(p && Array.isArray(p.t) ? p.t[j] : null, 0, 999, null)), gap: int(p && p.gap, -999, 999, 0), ...(Array.isArray(p && p.late) && p.late.some(Boolean) ? { late: p.late.slice(0, 50).map((v) => int(v, -999, 999, 0)) } : {}) })) };
+        t: Array.from({ length: segs }, (_, j) => int(p && Array.isArray(p.t) ? p.t[j] : null, 0, 999, null)), gap: int(p && p.gap, -999, 999, 0), ...(p && Array.isArray(p.colors) && p.colors.slice(0, segs).some(isColor) ? { colors: Array.from({ length: segs }, (_, j) => (isColor(p.colors[j]) ? p.colors[j] : null)) } : {}), ...(Array.isArray(p && p.late) && p.late.some(Boolean) ? { late: p.late.slice(0, 50).map((v) => int(v, -999, 999, 0)) } : {}) })) };
     if (src.net && typeof src.net === 'object') flow.net = { mode: src.net.mode === 'flow' ? 'flow' : 'early', params: !!src.net.params, front: !!src.net.front, check: int(src.net.check, 0, 99999, null) }; // 网络图的画法和检查日
     if (Array.isArray(src.colors) && src.colors.slice(0, segs).some(isColor)) flow.colors = Array.from({ length: segs }, (_, j) => (isColor(src.colors[j]) ? src.colors[j] : null));
     if (!Array.isArray(src.names)) applyTitle(flow, title); // 旧版项目没有段名

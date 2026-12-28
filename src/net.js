@@ -182,7 +182,7 @@
         run(x, !home ? [[x1, y1 + R * (y > y1 ? 1 : -1)], [x1, y]] : bend ? [[x1 + R * 0.75, y1 + R * 0.7 * (y > y1 ? 1 : -1)], [a, y]] : [[a, y]], xe, y, q, { work: true });
         const seg = net.segs[x.seg - 1], tiny = seg.replace(/[#号]?[楼段栋区座幢]$/, ''), part = x.part ? (x.part === 1 ? '前' : '后') : '';
         const w = put([net.names[x.proc] + seg + part, seg + part, tiny + part, tiny], c + 4.5, y - 7, room - 5, 12, '#12302E', true);
-        if (w && w + 11 < room + 6) out.push({ k: 'chip', x: c - w / 2 - 6, y: y - 15.5, color: colors[x.seg - 1] });
+        if (w && w + 11 < room + 6) out.push({ k: 'chip', x: c - w / 2 - 6, y: y - 15.5, color: net.colors ? net.colors[x.proc][x.seg - 1] : colors[x.seg - 1] });
         put([x.dur + '天', String(x.dur)], clear(c, y + 15, room), y + 15, Math.max(room, 8), 11.5, ink);
         if (net.params) { // 六时参数：上 ES EF TF，下 LS LF FF
           const cw = Math.min(22, (room + 6) / 3), z = Math.min(10.5, cw * 0.55), L = c - cw * 1.5, T = y - 47;
@@ -232,7 +232,7 @@
         if (p.arrow) { const h = head(pts[pts.length - 2], pts[pts.length - 1]); pts[pts.length - 1] = h.b; tri = `<path d="${h.d}" fill="${p.color}"/>`; }
         const d = 'M' + pts.map((q) => f(q[0]) + ' ' + f(q[1])).join('L'), body = `<path d="${d}" fill="none" stroke="${p.color}" stroke-width="${p.w}"${p.dash ? ' stroke-dasharray="4 3"' : ''} stroke-linejoin="round"/>${tri}`;
         if (!tip || p.thin || !p.a.kind || p.a.kind === 'front' || p.a.kind === 'check') return body;
-        return `<g class="na"${p.work ? ` data-seg="${p.a.seg - 1}"` : ''} data-kind="${p.a.kind}"${p.a.crit ? ' data-crit="1"' : ''}><title>${esc(tip(p.a))}</title><path d="${d}" fill="none" stroke="transparent" stroke-width="${p.work ? 16 : 8}"/>${body}</g>`;
+        return `<g class="na"${p.work ? ` data-seg="${p.a.seg - 1}" data-proc="${p.a.proc}"` : ''} data-kind="${p.a.kind}"${p.a.crit ? ' data-crit="1"' : ''}><title>${esc(tip(p.a))}</title><path d="${d}" fill="none" stroke="transparent" stroke-width="${p.work ? 16 : 8}"/>${body}</g>`;
       }
       if (p.k === 'dot') return `<circle class="fd" data-row="${p.row}" cx="${f(p.x)}" cy="${f(p.y)}" r="${p.ring ? f(p.ring) : 5.5}" ${p.ring ? `fill="transparent" stroke="${p.hit ? RED : FRONT}" stroke-width="3"` : `fill="${p.hit ? RED : FRONT}" stroke="#fff" stroke-width="1.8"`}>${tip ? '<title>左右拖动，标出实际做到哪里</title>' : ''}</circle>`;
       if (p.k === 'chip') return `<rect x="${f(p.x)}" y="${f(p.y)}" width="8" height="8" rx="2" fill="${p.color}"/>`;

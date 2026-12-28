@@ -47,3 +47,7 @@ test('改段数、保存读回', () => {
   const q = E.normalize(JSON.parse(JSON.stringify(E.serialize(p)))); assert.equal(q.kind, 'flow'); assert.deepEqual(q.flow.procs[0].t, [1, 2]); assert.equal(E.toISO(q.flow.start), '2026-03-01'); assert.equal(q.flow.mode, 'multi');
   assert.equal(E.normalize({ name: 'old', tasks: [] }).kind, 'gantt');
 });
+test('单独改一段的颜色：优先于整栋楼，能保存读回，跟着段数走', () => {
+  const p = { name: 'x', kind: 'flow', tasks: [], flow: { ...mk([[1, 2, 3], [1, 2, 3]]), start: 20000, names: ['a', 'b', 'c'], colors: [null, '#123456', null] } }; p.flow.procs[1].colors = [null, '#ABCDEF', 'bad'];
+  const q = E.normalize(JSON.parse(JSON.stringify(E.serialize(p)))).flow; assert.deepEqual([F.colorOf(q, 1), F.colorOf(q, 1, 0), F.colorOf(q, 1, 1), F.colorOf(q, 2, 1)], ['#123456', '#123456', '#ABCDEF', F.color(2)]); F.setSegs(q, 2); assert.equal(q.procs[1].colors.length, 2); F.setSegs(q, 1); assert.equal(F.colorOf(q, 0, 1), F.color(0));
+});

@@ -72,14 +72,14 @@ function netInfo(net, r) { // 上面那一栏写网络图的结论
 }
 function netTip(a) {
   const n = flowNet, p = n.nodes[a.a], q = n.nodes[a.b], day = (t) => E.toISO(P.flow.start + t), who = `${circ(p.no)}→${circ(q.no)}　`;
-  if (a.kind === 'work') return `${who}${workName(a)}${a.part ? (a.part === 1 ? '（前半）' : '（后半）') : ''}，${a.dur} 天\n最早 ${day(a.es)} 开始，${day(a.ef - 1)} 完成\n最迟 ${day(a.ls)} 开始，${day(a.lf - 1)} 完成\n总时差 ${a.tf} 天，自由时差 ${a.ff} 天${a.crit ? '\n关键工作，拖一天总工期就晚一天' : ''}\n右键可以改${n.segs[a.seg - 1]}的颜色`;
+  if (a.kind === 'work') return `${who}${workName(a)}${a.part ? (a.part === 1 ? '（前半）' : '（后半）') : ''}，${a.dur} 天\n最早 ${day(a.es)} 开始，${day(a.ef - 1)} 完成\n最迟 ${day(a.ls)} 开始，${day(a.lf - 1)} 完成\n总时差 ${a.tf} 天，自由时差 ${a.ff} 天${a.crit ? '\n关键工作，拖一天总工期就晚一天' : ''}\n右键可以改颜色`;
   return who + KIND[a.kind] + (a.dur ? ` ${a.dur} 天` : '，只表示先后，不占时间') + (a.wait ? `\n时差 ${a.wait} 天` : '');
 }
 let netX = null;
 function drawNet(sum) {
   const net = flowNet, b = P.flow.start, spans = net.rows.flatMap((r) => r.works.map((q) => ({ s: q.es + b, e: q.ef + b - 1 }))), need = net.params ? 74 : 32;
   const { X, show } = drawAxis(sum, net.rows.length, spans, { ys: net.box.map((q) => q.y + q.h), cell: (cols) => Math.max(9, Math.min(need + 12, need / Net.shortest(net, (t) => E.colPos(cols, b + t)))) });
-  netX = (t) => X(b + t);
+  netX = (t) => X(b + t); net.colors = P.flow.procs.map((_, i) => P.flow.names.map((_n, j) => Flow.colorOf(P.flow, j, i)));
   show(Net.svg(Net.layout(net, netX, P.flow.names.map((_, j) => Flow.colorOf(P.flow, j)), { front: netState }), netTip));
 }
 const netFront = () => netOpt().front && !!(flowCalc && flowCalc.done);
@@ -128,7 +128,7 @@ function drawFlow(sum) {
     const y = i * ROW;
     r.bars.forEach((b, n) => {
       const len = (q) => (q ? at(q.e + 1) - at(q.s) : 1e4), x = f(at(b.s)), w = f(len(b)), ly = y + (n % 2 ? 51 : 23), name = P.flow.names[b.seg - 1];
-      h += `<g class="seg" data-seg="${b.seg - 1}"><title>${esc(r.name)}，${esc(name)}\n${E.toISO(P.flow.start + b.s)} ~ ${E.toISO(P.flow.start + b.e)}，${b.e - b.s + 1} 天\n右键可以改${esc(name)}的颜色</title><rect x="${x}" y="${ly - 17}" width="${w}" height="25" fill="transparent"/><rect class="ln" x="${x}" y="${ly}" width="${w}" height="8" rx="${Math.min(3, w / 3)}" fill="${Flow.colorOf(P.flow, b.seg - 1)}"/><rect x="${x}" y="${ly}" width="${w}" height="8" rx="${Math.min(3, w / 3)}" fill="url(#gloss)"/><rect class="shine" x="${f(x + 1.5)}" y="${ly + 1}" width="${f(Math.max(0, w - 3))}" height="2.2" rx="1.1"/></g>`;
+      h += `<g class="seg" data-seg="${b.seg - 1}" data-proc="${r.proc}"><title>${esc(r.name)}，${esc(name)}\n${E.toISO(P.flow.start + b.s)} ~ ${E.toISO(P.flow.start + b.e)}，${b.e - b.s + 1} 天\n右键可以改颜色</title><rect x="${x}" y="${ly - 17}" width="${w}" height="25" fill="transparent"/><rect class="ln" x="${x}" y="${ly}" width="${w}" height="8" rx="${Math.min(3, w / 3)}" fill="${Flow.colorOf(P.flow, b.seg - 1, r.proc)}"/><rect x="${x}" y="${ly}" width="${w}" height="8" rx="${Math.min(3, w / 3)}" fill="url(#gloss)"/><rect class="shine" x="${f(x + 1.5)}" y="${ly + 1}" width="${f(Math.max(0, w - 3))}" height="2.2" rx="1.1"/></g>`;
       const lab = segLabel(name, (w + Math.min(len(r.bars[n - 1]), len(r.bars[n + 1])) - 4) / 12); // 相邻段在另一层，字可以略宽出去
       if (lab) h += `<text x="${f(x + w / 2)}" y="${ly - 5}" font-size="12" font-weight="600" text-anchor="middle" fill="#12302E">${esc(lab)}</text>`;
     });
@@ -195,7 +195,7 @@ function netSheet(net) { // 导出用的文字和六时参数表
 function flowSheet() {
   const fl = P.flow, r = flowCalc, net = flowNet, sum = net ? { s: fl.start, e: fl.start + net.total - 1 } : flowSummary(fl), b = fl.start, seg = fl.names;
   return { net, front: netState, netInfo: net && netSheet(net), months: P.months, title: flowNet ? (/网络/.test(P.name) ? P.name : P.name + '双代号网络图') : /流水|进度/.test(P.name) ? P.name : P.name + '流水施工进度图', s: sum.s, e: sum.e, nameHead: '施工过程', legend: fl.names.map((n, j) => [n, Flow.colorOf(fl, j)]),
-    rows: net ? net.rows.map((x) => ({ name: x.name, s: b + x.s, e: b + x.e - 1, d: x.e - x.s, bars: x.works.map((q) => ({ s: b + q.es, e: b + q.ef - 1 })) })) : r.rows.map((x) => ({ name: x.name, s: b + x.s, e: b + x.e, d: x.e - x.s + 1, k: x.k, gap: x.gap, from: x.from == null ? null : b + x.from, bars: x.bars.map((q) => ({ s: b + q.s, e: b + q.e, label: fl.names[q.seg - 1], color: Flow.colorOf(fl, q.seg - 1) })) })),
+    rows: net ? net.rows.map((x) => ({ name: x.name, s: b + x.s, e: b + x.e - 1, d: x.e - x.s, bars: x.works.map((q) => ({ s: b + q.es, e: b + q.ef - 1 })) })) : r.rows.map((x) => ({ name: x.name, s: b + x.s, e: b + x.e, d: x.e - x.s + 1, k: x.k, gap: x.gap, from: x.from == null ? null : b + x.from, bars: x.bars.map((q) => ({ s: b + q.s, e: b + q.e, label: fl.names[q.seg - 1], color: Flow.colorOf(fl, q.seg - 1, x.proc) })) })),
     params: { notes: [`组织方式：${r.type}`, `总工期：${r.terms || r.total + ' 天'}`], head: ['序号', '施工过程', ...seg, '间隔', '流水步距', '专业队'],
       body: fl.procs.map((p, i) => [i + 1, p.name, ...p.t, i < fl.procs.length - 1 ? p.gap || 0 : null, r.K[i], r.teams[i]]) } };
 }
