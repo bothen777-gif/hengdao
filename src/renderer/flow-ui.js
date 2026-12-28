@@ -33,12 +33,34 @@ function renderFlow() {
     const g = ins[ins.length - 1]; g.disabled = last; setVal(g, last ? '' : String(p.gap || 0));
     out[0].textContent = !r.done || last ? '—' : r.K[i] + ' 天'; out[1].textContent = r.done ? r.teams[i] + ' 队' : '—';
   });
-  $('rows').innerHTML = r.rows.map((x, i) => `<div class="r out"><span class="no">${i + 1}</span><span class="nm"><b>${esc(x.name || '未命名')}</b></span><span class="c">${E.toISO(fl.start + x.s)}</span><span class="c">${E.toISO(fl.start + x.e)}</span><span class="c">${x.e - x.s + 1}</span></div>`).join('');
+  const net = flowNet = netView ? Net.build(fl, r) : null;
+  $('rows').innerHTML = r.rows.map((x, i) => `<div class="r out"${net ? ` style="height:${net.box[i].h}px"` : ''}><span class="no">${i + 1}</span><span class="nm"><b>${esc(x.name || '未命名')}</b></span><span class="c">${E.toISO(fl.start + x.s)}</span><span class="c">${E.toISO(fl.start + x.e)}</span><span class="c">${x.e - x.s + 1}</span></div>`).join('');
   drawChart(sum);
 }
 // 盖在各楼颜色上的玻璃光泽，颜色本身不变
 const GLOSS = '<defs><linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset=".45" stop-color="#fff" stop-opacity=".04"/><stop offset=".55" stop-color="#000" stop-opacity=".2"/><stop offset="1" stop-color="#000" stop-opacity=".06"/></linearGradient></defs>';
+let flowNet = null;
+const KIND = { work: '工作', step: '流水步距', gap: '技术间歇', dummy: '虚工作' };
+function netTip(a) {
+  const n = flowNet, p = n.nodes[a.a], q = n.nodes[a.b], day = (t) => E.toISO(P.flow.start + t), who = `${p.no} → ${q.no}　`;
+  if (a.kind === 'work') return `${who}${n.names[a.proc] || '未命名'}，${n.segs[a.seg - 1]}${a.part ? (a.part === 1 ? '（前半）' : '（后半）') : ''}\n${day(p.et)} ~ ${day(p.et + a.dur - 1)}，${a.dur} 天\n总时差 ${a.tf} 天，自由时差 ${a.ff} 天${a.crit ? '\n在关键线路上，拖一天总工期就晚一天' : ''}\n右键可以改${n.segs[a.seg - 1]}的颜色`;
+  return who + KIND[a.kind] + (a.dur ? ` ${a.dur} 天` : '，只表示先后，不占时间') + (a.ff ? `\n等待 ${a.ff} 天` : '');
+}
+function drawNet(sum) {
+  const net = flowNet, b = P.flow.start, spans = flowCalc.rows.flatMap((r) => r.bars.map((q) => ({ s: q.s + b, e: q.e + b })));
+  const { X, show } = drawAxis(sum, net.rows.length, spans, { ys: net.box.map((q) => q.y + q.h), cell: (cols) => Math.max(9, Math.min(44, 32 / Net.shortest(net, (t) => E.colPos(cols, b + t)))) });
+  show(Net.svg(Net.layout(net, (t) => X(b + t), P.flow.names.map((_, j) => Flow.colorOf(P.flow, j))), netTip));
+}
+function syncTabs() {
+  $('tab-bar').setAttribute('aria-selected', !netView); $('tab-net').setAttribute('aria-selected', netView); $('tab-bar').tabIndex = netView ? -1 : 0; $('tab-net').tabIndex = netView ? 0 : -1;
+  $('net-key').hidden = !netView; $('links').hidden = netView; $('scroll').classList.toggle('net', netView);
+  $('chart').setAttribute('aria-label', netView ? '双代号网络图' : '横道图');
+}
+const setNet = (on) => { if (netView === on) return; netView = on; fit = false; auto = true; syncTabs(); $('scroll').scrollTo(0, 0); render(); };
+$('tab-bar').onclick = () => setNet(false); $('tab-net').onclick = () => setNet(true);
+document.querySelector('.tabs').onkeydown = (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { setNet(!netView); $(netView ? 'tab-net' : 'tab-bar').focus(); } };
 function drawFlow(sum) {
+  if (flowNet) return drawNet(sum);
   const rows = flowCalc.rows, { X, f, show } = drawAxis(sum, rows.length, rows.flatMap((r) => r.bars.map((b) => ({ s: b.s + P.flow.start, e: b.e + P.flow.start })))), at = (d) => X(P.flow.start + d);
   let h = '';
   rows.forEach((r, i) => {
@@ -79,6 +101,7 @@ $('w-table').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { el.value = el.defaultValue; el.select(); return; }
   const dir = e.key === 'Enter' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (!dir) return;
   e.preventDefault();
+  if (el.closest('th')) return el.blur(); // 表头的楼名
   const td = el.closest('td'), tr = td.parentElement, to = dir > 0 ? tr.nextElementSibling : tr.previousElementSibling, n = to?.cells[td.cellIndex]?.querySelector('input:not(:disabled)');
   n ? n.focus() : el.blur();
 });
@@ -105,7 +128,7 @@ for (const id of ['w-start', 'w-segs']) $(id).onkeydown = (e) => { if (e.key ===
 $('w-mode').onchange = (e) => change(() => { P.flow.mode = e.target.value; });
 function flowSheet() {
   const fl = P.flow, r = flowCalc, sum = flowSummary(fl), b = fl.start, seg = fl.names;
-  return { months: P.months, title: /流水|进度/.test(P.name) ? P.name : P.name + '流水施工进度图', s: sum.s, e: sum.e, nameHead: '施工过程', legend: fl.names.map((n, j) => [n, Flow.colorOf(fl, j)]),
+  return { net: flowNet, months: P.months, title: flowNet ? (/网络/.test(P.name) ? P.name : P.name + '双代号网络图') : /流水|进度/.test(P.name) ? P.name : P.name + '流水施工进度图', s: sum.s, e: sum.e, nameHead: '施工过程', legend: fl.names.map((n, j) => [n, Flow.colorOf(fl, j)]),
     rows: r.rows.map((x) => ({ name: x.name, s: b + x.s, e: b + x.e, d: x.e - x.s + 1, k: x.k, gap: x.gap, from: x.from == null ? null : b + x.from, bars: x.bars.map((q) => ({ s: b + q.s, e: b + q.e, label: fl.names[q.seg - 1], color: Flow.colorOf(fl, q.seg - 1) })) })),
     params: { notes: [`组织方式：${r.type}`, `总工期：${r.terms || r.total + ' 天'}`], head: ['序号', '施工过程', ...seg, '间隔', '流水步距', '专业队'],
       body: fl.procs.map((p, i) => [i + 1, p.name, ...p.t, i < fl.procs.length - 1 ? p.gap || 0 : null, r.K[i], r.teams[i]]) } };

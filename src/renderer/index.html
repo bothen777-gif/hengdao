@@ -60,6 +60,8 @@
       <div id="w-res" role="status"><b></b><span></span></div>
     </div>
     <div class="twrap"><table id="w-table"></table></div>
+    <div class="tabs"><div role="tablist" aria-label="图的样式"><button role="tab" id="tab-bar" aria-controls="scroll" aria-selected="true">横道图</button><button role="tab" id="tab-net" aria-controls="scroll" aria-selected="false">双代号网络图</button></div>
+      <p id="net-key" hidden><span><svg viewBox="0 0 26 10"><path d="M1 5h24" stroke="#D21F1F" stroke-width="2.4"/></svg>关键线路</span><span><svg viewBox="0 0 26 10"><path d="M1 5h24" stroke="#28456B" stroke-dasharray="4 3" stroke-width="1.6"/></svg>虚工作</span><span><svg viewBox="0 0 26 10"><path d="M1 5q3-6 6 0t6 0t6 0t6 0" stroke="#28456B" stroke-width="1.6"/></svg>等待时间</span><span><svg viewBox="0 0 26 10"><path d="M1 5h24" stroke="#5F7480" stroke-width="1.2"/></svg>K 流水步距</span></p></div>
   </section>
   <div id="scroll">
     <div class="line head">
@@ -116,6 +118,6 @@
 <div id="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <input type="date" id="picker" tabindex="-1" aria-hidden="true">
-<script src="../flow.js"></script><script src="../engine.js"></script><script src="print.js"></script><script src="app.js"></script><script src="color.js"></script><script src="flow-ui.js"></script>
+<script src="../flow.js"></script><script src="../net.js"></script><script src="../engine.js"></script><script src="print.js"></script><script src="app.js"></script><script src="color.js"></script><script src="flow-ui.js"></script>
 </body>
 </html>

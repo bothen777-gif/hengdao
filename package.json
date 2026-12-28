@@ -1,14 +1,14 @@
 {
   "name": "hengdao",
   "productName": "HengDao",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "横道图：施工进度计划软件，填日期和工期自动生成横道，支持 FS/SS/FF 前置工作和流水施工，导出 Excel 和 PDF",
   "main": "src/main.js",
   "author": "HengDao",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/engine.test.js test/flow.test.js test/license.test.js test/excel.test.js",
+    "test": "node --test test/engine.test.js test/flow.test.js test/license.test.js test/excel.test.js test/net.test.js",
     "dist:win": "electron-builder --win --x64 --dir && node scripts/makeInstaller.js",
     "dist:win7": "electron-builder --win --x64 --dir --config.electronVersion=22.3.27 --config.directories.output=dist-win7 && node scripts/makeInstaller.js --win7"
   },

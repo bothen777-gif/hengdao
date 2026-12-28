@@ -3,6 +3,7 @@
 const ExcelJS = require('exceljs');
 const JSZip = require('jszip');
 const { STEPS, REST, MANUAL, timeline, colPos, colKey, newMonth, monthNames, shade } = require('./engine');
+const Net = require('./net');
 const DAY = 86400000;
 const FONT = '微软雅黑';
 const date = (n) => (n == null ? null : new Date(n * DAY));
@@ -16,10 +17,10 @@ const box = { top: LINE, left: LINE, bottom: LINE, right: LINE };
 const spansOf = (rows) => rows.flatMap((r) => r.bars || (r.s != null && r.e != null ? [r] : []));
 
 // 两张表共用的标题和表头
-function drawHead(ws, { title, s, e, nameHead, cs, live, last }) {
+function drawHead(ws, { title, s, e, nameHead, cs, live, last, net }) {
   const days = s == null || e == null ? 0 : e - s + 1;
   [6, 28, 13, 13, 8].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
-  cs.forEach((q, i) => { ws.getColumn(6 + i).width = q.rest || q.grp ? 5.2 : 3.6; });
+  cs.forEach((q, i) => { ws.getColumn(6 + i).width = q.rest || q.grp ? 5.2 : net ? 5 : 3.6; });
   ws.mergeCells(1, 1, 2, 2);
   Object.assign(ws.getCell(1, 1), { value: title, font: { name: FONT, size: 14, bold: true, color: { argb: 'FF12302E' } }, alignment: { vertical: 'middle', wrapText: true } });
   ws.getRow(1).height = 24; ws.getRow(2).height = 20; ws.getRow(3).height = 6; ws.getRow(4).height = 21; ws.getRow(5).height = 21;
@@ -43,7 +44,7 @@ function drawHead(ws, { title, s, e, nameHead, cs, live, last }) {
     if (q.rest) ws.getCell(5, c).numFmt = `"${q.n}天"`; // 值还是日期，条件格式要用；显示成天数
     if (live) Object.assign(ws.getCell(3, c), { value: date(q.d + q.n - 1), numFmt: ';;;' }); // 这一格的最后一天，给条件格式用，不显示
     if (i + 1 === cs.length || newMonth(cs, i + 1)) {
-      const names = monthNames(colKey(q)), w = cs.slice(from, i + 1).reduce((n, x) => n + (x.rest || x.grp ? 5.2 : 3.6), 0), len = (t) => [...t].reduce((n, ch) => n + (ch.charCodeAt(0) > 255 ? 2.1 : 1.15), 0);
+      const names = monthNames(colKey(q)), w = cs.slice(from, i + 1).reduce((n, x) => n + (x.rest || x.grp ? 5.2 : net ? 5 : 3.6), 0), len = (t) => [...t].reduce((n, ch) => n + (ch.charCodeAt(0) > 255 ? 2.1 : 1.15), 0);
       ws.getCell(4, 6 + from).value = names.find((t) => len(t) < w) || names[names.length - 1];
       if (i > from) ws.mergeCells(4, 6 + from, 4, c);
       from = i + 1;
@@ -65,14 +66,15 @@ const xml = (t) => String(t).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').replac
 const mix = (hex, to, k) => [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k) + to * k).toString(16).padStart(2, '0')).join('').toUpperCase();
 const glass = (hex) => `<a:gradFill rotWithShape="1"><a:gsLst>${[[0, 255, 0.45], [20, 255, 0.62], [42, 255, 0.12], [55, 0, 0.18], [100, 0, 0.03]].map(([p, to, k]) => `<a:gs pos="${p * 1000}"><a:srgbClr val="${mix(hex, to, k)}"/></a:gs>`).join('')}</a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill>`;
 
-function drawingXml(rows, cs, ROW) {
-  const cum = [0]; cs.forEach((q) => cum.push(cum[cum.length - 1] + (q.rest || q.grp ? 41 : 30))); // 列宽折成像素；锚在格子上，实际列宽略有出入也不会错位
+function drawingXml(rows, cs, ROW, net, start, colors) {
+  const cum = [0]; cs.forEach((q) => cum.push(cum[cum.length - 1] + (q.rest || q.grp ? 41 : net ? 40 : 30))); // 列宽折成像素；锚在格子上，实际列宽略有出入也不会错位
   const X = (d) => { const p = colPos(cs, d), i = Math.min(Math.floor(p), cs.length - 1); return cum[i] + (p - i) * (cum[i + 1] - cum[i]); };
   const pt = (x, y) => {
     x = Math.max(0, Math.min(x, cum[cum.length - 1] - 0.5)); y = Math.max(0, y);
     let c = cum.findIndex((v, i) => x < cum[i + 1] - 0.01); if (c < 0) c = cs.length - 1;
-    const r = Math.floor(y / ROW);
-    return `<xdr:col>${5 + c}</xdr:col><xdr:colOff>${Math.round((x - cum[c]) * PX)}</xdr:colOff><xdr:row>${5 + r}</xdr:row><xdr:rowOff>${Math.round((y - r * ROW) * PX)}</xdr:rowOff>`;
+    let r = Math.floor(y / ROW), y0 = r * ROW;
+    if (net) { r = net.box.findIndex((b) => y < b.y + b.h); if (r < 0) r = net.box.length - 1; y0 = net.box[r].y; }
+    return `<xdr:col>${5 + c}</xdr:col><xdr:colOff>${Math.round((x - cum[c]) * PX)}</xdr:colOff><xdr:row>${5 + r}</xdr:row><xdr:rowOff>${Math.round((y - y0) * PX)}</xdr:rowOff>`;
   };
   let id = 1, out = '';
   const shape = (name, x, y, w, h, body, text = '', tb = '') => {
@@ -80,14 +82,22 @@ function drawingXml(rows, cs, ROW) {
     out += `<xdr:twoCellAnchor editAs="twoCell"><xdr:from>${pt(x, y)}</xdr:from><xdr:to>${pt(x + w, y + h)}</xdr:to><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="${id}" name="${xml(name)} ${id}"/><xdr:cNvSpPr${tb}/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${Math.round(w * PX)}" cy="${Math.round(h * PX)}"/></a:xfrm>${body}</xdr:spPr>${text}</xdr:sp><xdr:clientData/></xdr:twoCellAnchor>`;
   };
   const bar = (name, x, y, w, color) => shape(name, x, y, w, 8, `<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val 36000"/></a:avLst></a:prstGeom>${glass(color)}<a:ln><a:noFill/></a:ln>`);
-  const label = (t, cx, y, color = '12302E') => { const w = Math.max(20, [...t].length * 11); shape('文字', Math.max(0, cx - w / 2), y, w, 16, '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln>',
-    `<xdr:txBody><a:bodyPr vertOverflow="overflow" horzOverflow="overflow" wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="b"/><a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="zh-CN" sz="900" b="1"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:latin typeface="${FONT}"/><a:ea typeface="${FONT}"/></a:rPr><a:t>${xml(t)}</a:t></a:r></a:p></xdr:txBody>`, ' txBox="1"'); };
-  const poly = (name, pts, arrow = true) => {
+  const label = (t, cx, y, color = '12302E', sz = 900) => { const w = Math.max(20, [...t].length * 11); shape('文字', Math.max(0, cx - w / 2), y, w, 16, '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln>',
+    `<xdr:txBody><a:bodyPr vertOverflow="overflow" horzOverflow="overflow" wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="b"/><a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="zh-CN" sz="${sz}" b="1"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:latin typeface="${FONT}"/><a:ea typeface="${FONT}"/></a:rPr><a:t>${xml(t)}</a:t></a:r></a:p></xdr:txBody>`, ' txBox="1"'); };
+  const poly = (name, pts, arrow = true, { color = 'EA580C', lw, dash } = {}) => {
     const max = cum[cum.length - 1] - 0.5, P = pts.map(([x, y]) => [Math.max(0, Math.min(x, max)), y]), xs = P.map((p) => p[0]), ys = P.map((p) => p[1]), x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y, W = Math.max(1, Math.round(w * PX)), H = Math.max(1, Math.round(h * PX));
-    const ln = `<a:ln w="${arrow ? 14288 : 12700}"><a:solidFill><a:srgbClr val="EA580C"/></a:solidFill><a:miter lim="800000"/>${arrow ? '<a:tailEnd type="triangle" w="med" len="sm"/>' : ''}</a:ln>`;
+    const ln = `<a:ln w="${lw || (arrow ? 14288 : 12700)}"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill>${dash ? '<a:prstDash val="dash"/>' : ''}<a:miter lim="800000"/>${arrow ? '<a:tailEnd type="triangle" w="med" len="sm"/>' : ''}</a:ln>`;
     shape(name, x, y, w, h, `<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="${W}" h="${H}" fill="none">${P.map((p, i) => { const q = `<a:pt x="${Math.round((p[0] - x) * PX)}" y="${Math.round((p[1] - y) * PX)}"/>`; return i ? `<a:lnTo>${q}</a:lnTo>` : `<a:moveTo>${q}</a:moveTo>`; }).join('')}</a:path></a:pathLst></a:custGeom><a:noFill/>${ln}`);
   };
-  rows.forEach((r, i) => {
+  if (net) for (const p of Net.layout(net, (t) => X(start + t), colors, 0.92)) {
+    const c = (p.color || '').slice(1);
+    if (p.k === 'line') poly(p.a.kind === 'work' ? '工作' : p.a.kind === 'step' ? '步距' : '虚工作', p.pts, !!p.arrow, { color: c, lw: Math.round(p.w * 9525), dash: p.dash });
+    else if (p.k === 'chip') shape('颜色', p.x - 4, p.y, 8, 8, `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="${c}"/></a:solidFill><a:ln><a:noFill/></a:ln>`);
+    else if (p.k === 'text') label(p.t, p.x, p.y - 13, c, Math.round(p.size * 75 / 50) * 50);
+    else shape('节点', p.x - p.r, p.y - p.r, p.r * 2, p.r * 2, `<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln w="15240"><a:solidFill><a:srgbClr val="${(p.crit ? Net.RED : Net.BLUE).slice(1)}"/></a:solidFill></a:ln>`,
+      `<xdr:txBody><a:bodyPr vertOverflow="overflow" horzOverflow="overflow" wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/><a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="zh-CN" sz="${Math.max(500, Math.round(p.r * 8) * 10)}" b="1"><a:solidFill><a:srgbClr val="${p.crit ? Net.RED.slice(1) : '12302E'}"/></a:solidFill><a:latin typeface="${FONT}"/><a:ea typeface="${FONT}"/></a:rPr><a:t>${p.no}</a:t></a:r></a:p></xdr:txBody>`);
+  }
+  if (!net) rows.forEach((r, i) => {
     const y = i * ROW;
     if (r.bars) {
       r.bars.forEach((b, n) => { const x = X(b.s), w = X(b.e + 1) - x, ly = y + (n % 2 ? 51 : 23); bar(b.label, x, ly, w, b.color); label(b.label, x + w / 2, ly - 17); });
@@ -107,20 +117,20 @@ function drawingXml(rows, cs, ROW) {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${out}</xdr:wsDr>`;
 }
 
-function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params, months }) {
+function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params, months, net, legend = [] }) {
   const wb = new ExcelJS.Workbook();
   wb.creator = '横道图';
   const has = s != null && e != null, flow = rows.some((r) => r.bars), ROW = flow ? 62 : 44;
   const view = [{ state: 'frozen', xSplit: 5, ySplit: 5, showGridLines: false }];
-  const cs = has ? timeline(spansOf(rows), s - 1, e + 1, months) : [];
+  const cs = has ? timeline(spansOf(rows), s - 1, e + (net ? 2 : 1), months) : [];
   if (cs.length > 3000) throw new Error('时间太长，Excel 放不下这么多列');
 
   /* 第一张：和软件里看到的一样 */
-  const ws = wb.addWorksheet(flow ? '流水施工进度图' : '横道图', { views: view });
-  drawHead(ws, { title, s, e, nameHead, cs, last: 5 + Math.max(rows.length, 1) });
+  const ws = wb.addWorksheet(net ? '双代号网络图' : flow ? '流水施工进度图' : '横道图', { views: view });
+  drawHead(ws, { title, s, e, nameHead, cs, net, last: 5 + Math.max(rows.length, 1) });
   rows.forEach((r, i) => {
     const n = 6 + i;
-    ws.getRow(n).height = ROW * 0.75;
+    ws.getRow(n).height = (net ? net.box[i].h : ROW) * 0.75;
     const name = r.pre ? { richText: [{ text: r.name, font: { name: FONT, size: 10, color: { argb: 'FF12302E' } } }, { text: '\n前置 ' + r.pre, font: { name: FONT, size: 8, color: { argb: 'FF52646C' } } }] } : r.name;
     [i + 1, name, date(r.s), date(r.e), r.d].forEach((v, k) => {
       const c = ws.getCell(n, k + 1);
@@ -133,7 +143,7 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params, m
       if (q.n > 1) c.fill = fill(q.man ? 'FFEDF3FA' : 'FFEEF6F5'); else if (w === 0 || w === 6) c.fill = fill('FFF3F7F8');
     });
   });
-  if (has) wb.look = drawingXml(rows, cs, ROW);
+  if (has) wb.look = drawingXml(rows, cs, ROW, net, s, legend.map((q) => q[1]));
 
   /* 第二张：能改日期、会联动的表。结束日期是公式，横道是条件格式 */
   if (!flow && !params) {

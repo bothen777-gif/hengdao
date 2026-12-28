@@ -130,7 +130,7 @@ $('import').onclick = () => locked() || tryDo(async () => {
 });
 function open(id, p) {
   P = p; pid = id; ROW = p.kind === 'flow' ? FROW : GROW; document.documentElement.style.setProperty('--row', ROW + 'px'); undo = []; redo = []; fit = false; auto = true; rowEls.clear(); $('rows').replaceChildren();
-  $('home').hidden = true; $('editor').hidden = false; $('flow').hidden = p.kind !== 'flow'; $('h-name').textContent = p.kind === 'flow' ? '施工过程' : '施工工序'; $('scroll').scrollTo(0, 0);
+  $('home').hidden = true; $('editor').hidden = false; $('flow').hidden = p.kind !== 'flow'; netView = false; syncTabs(); $('h-name').textContent = p.kind === 'flow' ? '施工过程' : '施工工序'; $('scroll').scrollTo(0, 0);
   render();
 }
 
@@ -259,18 +259,20 @@ function rowMenu(t, anchor, at) {
 
 /* ---------- 右侧横道 ---------- */
 let sumCache;
-const roomW = () => Math.max(200, $('scroll').clientWidth - 520);
+let netView = false; // 流水施工：正在看双代号网络图
+const leftW = () => (P && P.kind === 'flow' && netView ? 232 : 520);
+const roomW = () => Math.max(200, $('scroll').clientWidth - leftW());
 // 横道的玻璃质感：上亮下深，顶上一道高光
 const GLASS = '<defs><linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6F97F2"/><stop offset=".45" stop-color="#2C56C2"/><stop offset=".55" stop-color="#1E40A0"/><stop offset="1" stop-color="#2B4FB3"/></linearGradient></defs>';
-function drawAxis(sum, n, spans) {
+function drawAxis(sum, n, spans, opt) { // opt（网络图）：ys 每行下边线，cell(列) 一格最少多宽
   // 先把旧图收起来再量窗口，否则旧图撑出的滚动条会让新图一直多出一截
   const box = $('scroll'), left = box.scrollLeft, top = box.scrollTop;
   for (const el of [$('axis'), $('chart')]) { el.setAttribute('width', 0); el.setAttribute('height', 0); }
-  const has = sum.days != null, start = (has ? sum.s : sum.s ?? E.today()) - 1, cols = E.timeline(spans, start, has ? sum.e + 1 : start + 2, P.months), need = cols.length, room = roomW();
+  const has = sum.days != null, start = (has ? sum.s : sum.s ?? E.today()) - 1, end = has ? sum.e + (opt ? 2 : 1) : start + 2, cols = E.timeline(spans, start, end, P.months), need = cols.length, room = roomW();
   if (fit) dayW = Math.max(2, Math.min(60, room / need));
-  else if (auto) dayW = Math.max(9, Math.min(26, room / need)); // 打开时尽量让整张图在窗口里看全
+  else if (auto) dayW = Math.max(opt ? opt.cell(cols) : 9, Math.min(opt ? 60 : 26, room / need)); // 打开时尽量让整张图在窗口里看全
   while (cols.length * dayW < room - 0.01) { const l = cols[cols.length - 1]; cols.push({ d: l.d + l.n, n: 1 }); }
-  const N = cols.length, W = Math.max(grip ? grip.W : 0, need * dayW <= room + 0.01 ? room : N * dayW), H = Math.max((n + 1) * ROW, $('scroll').clientHeight - HEAD - (W > room + 0.01 ? 18 : 0)); // 要左右拖时给底部滚动条留位置
+  const N = cols.length, W = Math.max(grip ? grip.W : 0, need * dayW <= room + 0.01 ? room : N * dayW), H = Math.max(opt ? opt.ys[opt.ys.length - 1] : (n + 1) * ROW, $('scroll').clientHeight - HEAD - (W > room + 0.01 ? 18 : 0)); // 要左右拖时给底部滚动条留位置
   const X = (d) => E.colPos(cols, d) * dayW, f = (v) => +v.toFixed(2);
   const newMonth = (i) => E.newMonth(cols, i);
   let ax = '', bg = '', tint = '', lastNum = -99;
@@ -308,7 +310,7 @@ function drawAxis(sum, n, spans) {
   if (cols.some((c) => c.man && c.n > 1)) keys.push([E.MANUAL, '自己调的']);
   $('h-step').innerHTML = keys.map(([c, t], i) => `<em><i style="background:${c}"></i>${keys.length > 4 && keys[i + 1] && /天$/.test(keys[i + 1][1]) ? t.slice(0, -1) : (i || keys.length > 3 || !/天$/.test(t) ? '' : '每格') + t}</em>`).join(' ');
   // 每个月右边的分格线都能拖
-  axisInfo = { X, cols: (m) => E.timeline(spans, start, has ? sum.e + 1 : start + 2, m), months: E.monthsOf(spans, start, has ? sum.e : start, P.months) };
+  axisInfo = { X, cols: (m) => E.timeline(spans, start, end, m), months: E.monthsOf(spans, start, has ? sum.e : start, P.months) };
   // 月份里面天与天之间的线也能拖，作用在它所在的那个月（只占下面日期那一行）
   if (dayW >= 5) for (let i = 1, q = 0; i < N; i++) {
     while (q < axisInfo.months.length && axisInfo.months[q].z <= cols[i].d) q++;
@@ -316,7 +318,7 @@ function drawAxis(sum, n, spans) {
     if (cols[i].d > m.a) { const g = Math.min(8, dayW * 0.6); ax += `<rect class="dgrip" data-m="${m.key}" data-x="${f(i * dayW)}" x="${f(i * dayW - g / 2)}" y="28" width="${f(g)}" height="28" fill="transparent"><title>左右拖动，调整${blockName(m.key)}的疏密；双击恢复自动</title></rect>`; }
   }
   for (const m of axisInfo.months) ax += `<rect class="grip" data-m="${m.key}" x="${f(X(m.z) - 5)}" y="0" width="10" height="${HEAD}" fill="transparent"><title>左右拖动，调整${blockName(m.key)}的疏密；一直往左拖，会和前面的月份合并；双击恢复自动</title></rect>`;
-  for (let i = 1; i <= n + 1; i++) bg += `<path d="M0 ${i * ROW - 0.5}H${f(W)}" stroke="#DCE4E7"/>`;
+  for (const y of opt ? opt.ys : Array.from({ length: n + 1 }, (_, i) => (i + 1) * ROW)) bg += `<path d="M0 ${y - 0.5}H${f(W)}" stroke="#DCE4E7"/>`;
   const set = (el, h, html) => { el.setAttribute('width', f(W)); el.setAttribute('height', h); el.innerHTML = html; };
   return { X, f, show: (html) => { set($('axis'), HEAD, tint + ax); set($('chart'), H, bg + html); box.scrollLeft = left; box.scrollTop = top; keepLabels(); } };
 }
@@ -518,7 +520,7 @@ const pdf = (paper) => { const s = sheet(); return doExport(() => api.exportPdf(
 $('export').onclick = () => {
   const isFlow = P.kind === 'flow', off = isFlow ? !flowCalc.done : !P.tasks.length;
   menu($('export'), [
-    { label: 'Excel 表格', note: isFlow ? '进度图和流水参数各一张表' : '和软件里一样；另附一张能改日期的联动表', off, fn: () => doExport(() => api.exportExcel(sheet())) },
+    { label: 'Excel 表格', note: isFlow ? (netView ? '网络图' : '进度图') + '和流水参数各一张表' : '和软件里一样；另附一张能改日期的联动表', off, fn: () => doExport(() => api.exportExcel(sheet())) },
     { label: 'PDF，A3 横向', off, fn: () => pdf('A3') }, { label: 'PDF，A4 横向', off, fn: () => pdf('A4') },
     { label: '项目文件', note: '备份，或发给别人用本软件打开', fn: () => doExport(() => api.exportFile(E.serialize(P))) }
   ]);
