@@ -20,7 +20,7 @@ const spansOf = (rows) => rows.flatMap((r) => r.bars || (r.s != null && r.e != n
 function drawHead(ws, { title, s, e, nameHead, cs, live, last, net }) {
   const days = s == null || e == null ? 0 : e - s + 1;
   [6, 28, 13, 13, 8].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
-  cs.forEach((q, i) => { ws.getColumn(6 + i).width = q.rest || q.grp ? 5.2 : net ? 5 : 3.6; });
+  cs.forEach((q, i) => { ws.getColumn(6 + i).width = q.rest || q.grp ? 5.2 : net ? (net.params ? 7.8 : 5) : 3.6; });
   ws.mergeCells(1, 1, 2, 2);
   Object.assign(ws.getCell(1, 1), { value: title, font: { name: FONT, size: 14, bold: true, color: { argb: 'FF12302E' } }, alignment: { vertical: 'middle', wrapText: true } });
   ws.getRow(1).height = 24; ws.getRow(2).height = 20; ws.getRow(3).height = 6; ws.getRow(4).height = 21; ws.getRow(5).height = 21;
@@ -44,7 +44,7 @@ function drawHead(ws, { title, s, e, nameHead, cs, live, last, net }) {
     if (q.rest) ws.getCell(5, c).numFmt = `"${q.n}天"`; // 值还是日期，条件格式要用；显示成天数
     if (live) Object.assign(ws.getCell(3, c), { value: date(q.d + q.n - 1), numFmt: ';;;' }); // 这一格的最后一天，给条件格式用，不显示
     if (i + 1 === cs.length || newMonth(cs, i + 1)) {
-      const names = monthNames(colKey(q)), w = cs.slice(from, i + 1).reduce((n, x) => n + (x.rest || x.grp ? 5.2 : net ? 5 : 3.6), 0), len = (t) => [...t].reduce((n, ch) => n + (ch.charCodeAt(0) > 255 ? 2.1 : 1.15), 0);
+      const names = monthNames(colKey(q)), w = cs.slice(from, i + 1).reduce((n, x) => n + (x.rest || x.grp ? 5.2 : net ? (net.params ? 7.8 : 5) : 3.6), 0), len = (t) => [...t].reduce((n, ch) => n + (ch.charCodeAt(0) > 255 ? 2.1 : 1.15), 0);
       ws.getCell(4, 6 + from).value = names.find((t) => len(t) < w) || names[names.length - 1];
       if (i > from) ws.mergeCells(4, 6 + from, 4, c);
       from = i + 1;
@@ -66,8 +66,8 @@ const xml = (t) => String(t).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').replac
 const mix = (hex, to, k) => [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k) + to * k).toString(16).padStart(2, '0')).join('').toUpperCase();
 const glass = (hex) => `<a:gradFill rotWithShape="1"><a:gsLst>${[[0, 255, 0.45], [20, 255, 0.62], [42, 255, 0.12], [55, 0, 0.18], [100, 0, 0.03]].map(([p, to, k]) => `<a:gs pos="${p * 1000}"><a:srgbClr val="${mix(hex, to, k)}"/></a:gs>`).join('')}</a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill>`;
 
-function drawingXml(rows, cs, ROW, net, start, colors) {
-  const cum = [0]; cs.forEach((q) => cum.push(cum[cum.length - 1] + (q.rest || q.grp ? 41 : net ? 40 : 30))); // 列宽折成像素；锚在格子上，实际列宽略有出入也不会错位
+function drawingXml(rows, cs, ROW, net, start, colors, front) {
+  const cum = [0]; cs.forEach((q) => cum.push(cum[cum.length - 1] + (q.rest || q.grp ? 41 : net ? (net.params ? 60 : 40) : 30))); // 列宽折成像素；锚在格子上，实际列宽略有出入也不会错位
   const X = (d) => { const p = colPos(cs, d), i = Math.min(Math.floor(p), cs.length - 1); return cum[i] + (p - i) * (cum[i + 1] - cum[i]); };
   const pt = (x, y) => {
     x = Math.max(0, Math.min(x, cum[cum.length - 1] - 0.5)); y = Math.max(0, y);
@@ -89,9 +89,10 @@ function drawingXml(rows, cs, ROW, net, start, colors) {
     const ln = `<a:ln w="${lw || (arrow ? 14288 : 12700)}"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill>${dash ? '<a:prstDash val="dash"/>' : ''}<a:miter lim="800000"/>${arrow ? '<a:tailEnd type="triangle" w="med" len="sm"/>' : ''}</a:ln>`;
     shape(name, x, y, w, h, `<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="${W}" h="${H}" fill="none">${P.map((p, i) => { const q = `<a:pt x="${Math.round((p[0] - x) * PX)}" y="${Math.round((p[1] - y) * PX)}"/>`; return i ? `<a:lnTo>${q}</a:lnTo>` : `<a:moveTo>${q}</a:moveTo>`; }).join('')}</a:path></a:pathLst></a:custGeom><a:noFill/>${ln}`);
   };
-  if (net) for (const p of Net.layout(net, (t) => X(start + t), colors, 0.92)) {
+  if (net) for (const p of Net.layout(net, (t) => X(start + t), colors, { fs: 0.92, front })) {
     const c = (p.color || '').slice(1);
-    if (p.k === 'line') poly(p.a.kind === 'work' ? '工作' : p.a.kind === 'step' ? '步距' : '虚工作', p.pts, !!p.arrow, { color: c, lw: Math.round(p.w * 9525), dash: p.dash });
+    if (p.k === 'line') poly(p.a.kind === 'work' ? '工作' : p.a.kind === 'front' ? '前锋线' : p.a.kind === 'step' ? '步距' : '虚工作', p.pts, !!p.arrow, { color: c, lw: Math.round(p.w * 9525), dash: p.dash });
+    else if (p.k === 'dot') { const q = p.ring || 5, c1 = `<a:solidFill><a:srgbClr val="${(p.hit ? Net.RED : Net.FRONT).slice(1)}"/></a:solidFill>`; shape('检查点', p.x - q, p.y - q, q * 2, q * 2, `<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>${p.ring ? `<a:noFill/><a:ln w="28575">${c1}</a:ln>` : `${c1}<a:ln><a:noFill/></a:ln>`}`); }
     else if (p.k === 'chip') shape('颜色', p.x - 4, p.y, 8, 8, `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="${c}"/></a:solidFill><a:ln><a:noFill/></a:ln>`);
     else if (p.k === 'text') label(p.t, p.x, p.y - 13, c, Math.round(p.size * 75 / 50) * 50);
     else shape('节点', p.x - p.r, p.y - p.r, p.r * 2, p.r * 2, `<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln w="15240"><a:solidFill><a:srgbClr val="${(p.crit ? Net.RED : Net.BLUE).slice(1)}"/></a:solidFill></a:ln>`,
@@ -117,7 +118,7 @@ function drawingXml(rows, cs, ROW, net, start, colors) {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${out}</xdr:wsDr>`;
 }
 
-function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params, months, net, legend = [] }) {
+function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params, months, net, legend = [], front, netInfo }) {
   const wb = new ExcelJS.Workbook();
   wb.creator = '横道图';
   const has = s != null && e != null, flow = rows.some((r) => r.bars), ROW = flow ? 62 : 44;
@@ -143,7 +144,7 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params, m
       if (q.n > 1) c.fill = fill(q.man ? 'FFEDF3FA' : 'FFEEF6F5'); else if (w === 0 || w === 6) c.fill = fill('FFF3F7F8');
     });
   });
-  if (has) wb.look = drawingXml(rows, cs, ROW, net, s, legend.map((q) => q[1]));
+  if (has) wb.look = drawingXml(rows, cs, ROW, net, s, legend.map((q) => q[1]), front);
 
   /* 第二张：能改日期、会联动的表。结束日期是公式，横道是条件格式 */
   if (!flow && !params) {
@@ -171,6 +172,20 @@ function buildWorkbook({ title, rows, s, e, nameHead = '施工工序', params, m
       rows.forEach((r, i) => { if (r.color) rule(6 + i, `F${6 + i}:${end}${6 + i}`, 'FF' + r.color.slice(1), i + 1); }); // 单独改过颜色的
       rule(6, `F6:${end}${last}`, 'FF2850B8', rows.length + 1);
     }
+  }
+  if (netInfo) { // 六时参数表
+    const w3 = wb.addWorksheet('时间参数', { views: [{ showGridLines: false }] }), put = (t, o = {}) => { w3.addRow([t]).font = { name: FONT, size: 10, ...o }; };
+    put(title, { size: 14, bold: true }); put(netInfo.total, { bold: true });
+    netInfo.paths.forEach((p, i) => put(`关键线路${netInfo.paths.length > 1 ? i + 1 : ''}：${p}　（${netInfo.works[i]}）`)); if (netInfo.more) put('关键线路还有更多，这里只列一部分');
+    if (netInfo.check) { put(''); put(`检查到 ${netInfo.check.day}，${netInfo.check.hit ? `总工期会晚 ${netInfo.check.hit} 天` : '不影响总工期'}`, { bold: true }); netInfo.check.rows.forEach((t) => put(t)); }
+    put('时间按第几天末算，开工那天早上是 0。'); put('');
+    const head = ['代号', '工作', '持续天数', '最早开始 ES', '最早完成 EF', '最迟开始 LS', '最迟完成 LF', '总时差 TF', '自由时差 FF', '关键工作', '最早开始日期', '最早完成日期'];
+    [head, ...netInfo.table].forEach((row, i) => {
+      const x = w3.addRow(row), key = i && row[9]; x.height = 21;
+      row.forEach((_, k) => Object.assign(x.getCell(k + 1), { font: { name: FONT, size: 10, bold: !i, color: { argb: !i ? 'FFFFFFFF' : key ? 'FFD21F1F' : 'FF1B2B30' } }, alignment: k === 1 && i ? { vertical: 'middle', indent: 1 } : mid, border: box, ...(i ? {} : { fill: fill('FF0F766E') }) }));
+    });
+    [12, 24, 10, 13, 13, 13, 13, 11, 13, 10, 14, 14].forEach((w, k) => { w3.getColumn(k + 1).width = w; });
+    w3.pageSetup = { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
   }
   if (params) {
     const w2 = wb.addWorksheet('流水参数', { views: [{ showGridLines: false }] });

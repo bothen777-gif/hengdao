@@ -260,7 +260,7 @@ function rowMenu(t, anchor, at) {
 /* ---------- 右侧横道 ---------- */
 let sumCache;
 let netView = false; // 流水施工：正在看双代号网络图
-const leftW = () => (P && P.kind === 'flow' && netView ? 232 : 520);
+const leftW = () => (P && P.kind === 'flow' && netView ? (netFront() ? 316 : 232) : 520);
 const roomW = () => Math.max(200, $('scroll').clientWidth - leftW());
 // 横道的玻璃质感：上亮下深，顶上一道高光
 const GLASS = '<defs><linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6F97F2"/><stop offset=".45" stop-color="#2C56C2"/><stop offset=".55" stop-color="#1E40A0"/><stop offset="1" stop-color="#2B4FB3"/></linearGradient></defs>';
@@ -270,7 +270,7 @@ function drawAxis(sum, n, spans, opt) { // opt（网络图）：ys 每行下边�
   for (const el of [$('axis'), $('chart')]) { el.setAttribute('width', 0); el.setAttribute('height', 0); }
   const has = sum.days != null, start = (has ? sum.s : sum.s ?? E.today()) - 1, end = has ? sum.e + (opt ? 2 : 1) : start + 2, cols = E.timeline(spans, start, end, P.months), need = cols.length, room = roomW();
   if (fit) dayW = Math.max(2, Math.min(60, room / need));
-  else if (auto) dayW = Math.max(opt ? opt.cell(cols) : 9, Math.min(opt ? 60 : 26, room / need)); // 打开时尽量让整张图在窗口里看全
+  else if (auto) dayW = Math.max(opt ? opt.cell(cols) : 9, Math.min(opt ? 76 : 26, room / need)); // 打开时尽量让整张图在窗口里看全
   while (cols.length * dayW < room - 0.01) { const l = cols[cols.length - 1]; cols.push({ d: l.d + l.n, n: 1 }); }
   const N = cols.length, W = Math.max(grip ? grip.W : 0, need * dayW <= room + 0.01 ? room : N * dayW), H = Math.max(opt ? opt.ys[opt.ys.length - 1] : (n + 1) * ROW, $('scroll').clientHeight - HEAD - (W > room + 0.01 ? 18 : 0)); // 要左右拖时给底部滚动条留位置
   const X = (d) => E.colPos(cols, d) * dayW, f = (v) => +v.toFixed(2);

@@ -13,7 +13,7 @@
     for (const c of s) { if (width(out + c) > max - 1) break; out += c; }
     return out + '…';
   }
-  window.buildPrintHTML = function ({ title, rows, s, e, paper, nameHead = '施工工序', legend = [], months, net }) {
+  window.buildPrintHTML = function ({ title, rows, s, e, paper, nameHead = '施工工序', legend = [], months, net, front, netInfo }) {
     const A3 = paper === 'A3';
     const W = A3 ? 420 : 297, H = A3 ? 297 : 210, M = 10, k = A3 ? 1 : 0.8;
     const cols = (net ? [11, 40] : [11, 48, 23, 23, 12]).map((x) => x * k);
@@ -24,7 +24,7 @@
     const cw = W - M * 2 - left, cs = days ? E.timeline(rows.flatMap((r) => r.bars || (r.s != null && r.e != null ? [r] : [])), net ? s - 1 : s, net ? e + 2 : e, months) : [], dw = days ? cw / cs.length : 0, X = (d) => x0 + E.colPos(cs, d) * dw, x0 = M + left;
     const pages = net ? 1 : Math.max(1, Math.ceil(rows.length / per));
     // 网络图不分页：整张缩到一页里，最短的工作也要放得下节点
-    const room = H - M - 8 * k - top - headH * 2, z0 = 0.36 * k, X1 = (d) => (X(s + d) - x0), nz = net ? Math.min(z0, room / net.height, Net.shortest(net, X1) / 34) : 1;
+    const room = H - M - (17 + (front ? 5 : 0)) * k - top - headH * 2, z0 = 0.36 * k, X1 = (d) => (X(s + d) - x0), nz = net ? Math.min(z0, room / net.height, Net.shortest(net, X1) / (net.params ? 72 : 34)) : 1;
     const yAt = (i) => (net ? (i < net.box.length ? net.box[i].y : net.height) * nz : i * rowH);
     const steps = E.STEPS.filter((n) => cs.some((c) => c.n === n && !c.rest && !c.man)), man = cs.some((c) => c.man && c.n > 1), rest = cs.some((c) => c.rest), mon = (i) => E.newMonth(cs, i);
     const f = (n) => +n.toFixed(3);
@@ -82,13 +82,13 @@
         } else if (r.s != null && r.e != null) g += `<rect x="${f(X(r.s))}" y="${f(y + rowH * 0.6)}" width="${f(X(r.e + 1) - X(r.s))}" height="${f(1.6 * k)}" rx="${f(Math.min(0.5 * k, dw / 3))}" fill="${r.color || '#2850B8'}"/>` + (dw >= 0.75 * k ? text((X(r.s) + X(r.e + 1)) / 2, y + rowH * 0.35, r.d + '天', 2.7 * k, C + ' font-weight="600" fill="#12302E"') : '');
         g += lines(M, y + rh, W - M, y + rh);
       });
-      if (net) g += `<g transform="translate(${f(x0)} ${f(y1)}) scale(${+nz.toFixed(5)})">${Net.svg(Net.layout(net, (d) => X1(d) / nz, legend.map((q) => q[1])))}</g>`;
+      if (net) g += `<g transform="translate(${f(x0)} ${f(y1)}) scale(${+nz.toFixed(5)})">${Net.svg(Net.layout(net, (d) => X1(d) / nz, legend.map((q) => q[1]), { front }))}</g>` + [`${netInfo.total}；关键线路${netInfo.paths.length > 1 ? `有 ${netInfo.paths.length}${netInfo.more ? ' 条以上' : ' 条'}` : ''}：${netInfo.paths.slice(0, 3).join('；')}${netInfo.paths.length > 3 ? ' …' : ''}`, ...(front ? [`检查到 ${netInfo.check.day}：${netInfo.check.rows.join('；')}。${netInfo.check.hit ? `总工期会晚 ${netInfo.check.hit} 天` : '不影响总工期'}`] : [])].map((t, i) => text(M, yb + (5 + i * 5) * k, clip(t, (W - M * 2) / (3.2 * k)), 3.2 * k, `fill="${i && front.hit ? Net.RED : '#12302E'}"`)).join('');
       let lx = M;
       for (const n of steps) { const t = `每格 ${n} 天`; g += `<rect x="${f(lx)}" y="${f(H - M - 0.6 * k)}" width="${f(4 * k)}" height="${f(3 * k)}" fill="${E.shade(n)}"/>` + text(lx + 5.5 * k, H - M + k, t, 3 * k, 'fill="#1B2B30"'); lx += (n > 9 ? 25 : 23) * k; }
       if (rest) { g += `<rect x="${f(lx)}" y="${f(H - M - 0.6 * k)}" width="${f(4 * k)}" height="${f(3 * k)}" fill="${E.REST}"/>` + text(lx + 5.5 * k, H - M + k, '零头，格里写的是天数', 3 * k, 'fill="#1B2B30"'); lx += 42 * k; }
       if (man) { g += `<rect x="${f(lx)}" y="${f(H - M - 0.6 * k)}" width="${f(4 * k)}" height="${f(3 * k)}" fill="${E.MANUAL}"/>` + text(lx + 5.5 * k, H - M + k, '自己调的月份', 3 * k, 'fill="#1B2B30"'); lx += 29 * k; }
       if (steps.length || man) { g += text(lx, H - M + k, '（其他格写的是第一天）', 3 * k, 'fill="#5B6B73"'); lx += 40 * k; }
-      if (net) for (const [t, w, c, d] of [['关键线路', 0.6, Net.RED, ''], ['虚工作', 0.4, Net.BLUE, '1 .8'], ['等待', 0.4, Net.BLUE, '~'], ['K 流水步距', 0.3, Net.GREY, '']]) {
+      if (net) for (const [t, w, c, d] of [['关键线路', 0.6, Net.RED, ''], ['虚工作', 0.4, Net.BLUE, '1 .8'], ['时差', 0.4, Net.BLUE, '~'], ...(net.mode === 'flow' ? [['K 流水步距', 0.3, Net.GREY, '']] : []), ...(front ? [['前锋线', 0.6, Net.FRONT, '']] : [])]) {
         const y = H - M + k; g += (d === '~' ? `<path d="M${f(lx)} ${f(y)}q${k} ${-1.6 * k} ${2 * k} 0t${2 * k} 0t${2 * k} 0" fill="none" stroke="${c}" stroke-width="${w * k}"/>` : `<path d="M${f(lx)} ${f(y)}h${6 * k}" stroke="${c}" stroke-width="${w * k}"${d ? ` stroke-dasharray="${d}"` : ''}/>`) + text(lx + 7.5 * k, y, t, 3 * k, 'fill="#1B2B30"'); lx += (11 + width(t) * 3) * k;
       }
       for (const [n, col] of legend) {

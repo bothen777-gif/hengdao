@@ -124,7 +124,8 @@
     const src = f && typeof f === 'object' ? f : {}, segs = int(src.segs, 1, MAX_SEG, 4);
     const flow = { start: parseDate(src.start) ?? today, segs, names: Array.from({ length: segs }, (_, j) => String((Array.isArray(src.names) && src.names[j]) || j + 1 + '段').slice(0, 12)), mode: src.mode === 'multi' ? 'multi' : 'single',
       procs: (Array.isArray(src.procs) ? src.procs : []).slice(0, 300).map((p, i) => ({ id: 'p' + i + '_' + String((p && p.id) || '').slice(-8), name: String((p && p.name) || '').slice(0, 100),
-        t: Array.from({ length: segs }, (_, j) => int(p && Array.isArray(p.t) ? p.t[j] : null, 0, 999, null)), gap: int(p && p.gap, -999, 999, 0) })) };
+        t: Array.from({ length: segs }, (_, j) => int(p && Array.isArray(p.t) ? p.t[j] : null, 0, 999, null)), gap: int(p && p.gap, -999, 999, 0), ...(Array.isArray(p && p.late) && p.late.some(Boolean) ? { late: p.late.slice(0, 50).map((v) => int(v, -999, 999, 0)) } : {}) })) };
+    if (src.net && typeof src.net === 'object') flow.net = { mode: src.net.mode === 'flow' ? 'flow' : 'early', params: !!src.net.params, front: !!src.net.front, check: int(src.net.check, 0, 99999, null) }; // 网络图的画法和检查日
     if (Array.isArray(src.colors) && src.colors.slice(0, segs).some(isColor)) flow.colors = Array.from({ length: segs }, (_, j) => (isColor(src.colors[j]) ? src.colors[j] : null));
     if (!Array.isArray(src.names)) applyTitle(flow, title); // 旧版项目没有段名
     return flow;

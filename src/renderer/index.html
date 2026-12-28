@@ -61,11 +61,17 @@
     </div>
     <div class="twrap"><table id="w-table"></table></div>
     <div class="tabs"><div role="tablist" aria-label="图的样式"><button role="tab" id="tab-bar" aria-controls="scroll" aria-selected="true">横道图</button><button role="tab" id="tab-net" aria-controls="scroll" aria-selected="false">双代号网络图</button></div>
-      <p id="net-key" hidden><span><svg viewBox="0 0 26 10"><path d="M1 5h24" stroke="#D21F1F" stroke-width="2.4"/></svg>关键线路</span><span><svg viewBox="0 0 26 10"><path d="M1 5h24" stroke="#28456B" stroke-dasharray="4 3" stroke-width="1.6"/></svg>虚工作</span><span><svg viewBox="0 0 26 10"><path d="M1 5q3-6 6 0t6 0t6 0t6 0" stroke="#28456B" stroke-width="1.6"/></svg>等待时间</span><span><svg viewBox="0 0 26 10"><path d="M1 5h24" stroke="#5F7480" stroke-width="1.2"/></svg>K 流水步距</span></p></div>
+      <div id="net-bar" hidden>
+        <select id="n-mode" aria-label="网络图画法" title="最早开工：教材的标准画法，每项工作能早开就早开。班组连续：班组不停工，总工期和流水施工一样，图上多了流水步距 K"><option value="early">按最早时间（标准画法）</option><option value="flow">班组连续（带流水步距）</option></select>
+        <button class="btn" id="n-par" aria-pressed="false" title="在每项工作上标出最早、最迟时间和时差">六时参数</button>
+        <button class="btn" id="n-front" aria-pressed="false" title="检查实际进度：填检查日期和各道工序晚了几天">前锋线</button>
+        <label id="n-ck">检查到<span class="date"><input id="n-date" autocomplete="off"><button type="button" tabindex="-1" aria-label="选日期"><svg><use href="#i-cal"/></svg></button></span></label>
+      </div>
+      <p id="net-key" hidden><span><svg viewBox="0 0 26 10"><path d="M1 5h24" stroke="#D21F1F" stroke-width="2.4"/></svg>关键线路</span><span><svg viewBox="0 0 26 10"><path d="M1 5h24" stroke="#28456B" stroke-dasharray="4 3" stroke-width="1.6"/></svg>虚工作</span><span><svg viewBox="0 0 26 10"><path d="M1 5q3-6 6 0t6 0t6 0t6 0" stroke="#28456B" stroke-width="1.6"/></svg>时差</span></p></div>
   </section>
   <div id="scroll">
     <div class="line head">
-      <div class="left"><span>序号</span><span class="l"><b id="h-name">施工工序</b><small id="h-step" title="表头颜色对应一格代表几天；棕色是凑不满一格的零头，格里写的是天数"></small></span><span>开始日期</span><span>结束日期</span><span>工期</span></div>
+      <div class="left"><span>序号</span><span class="l"><b id="h-name">施工工序</b><small id="h-step" title="表头颜色对应一格代表几天；棕色是凑不满一格的零头，格里写的是天数"></small></span><span id="h-3">开始日期</span><span>结束日期</span><span>工期</span></div>
       <svg id="axis" aria-hidden="true"></svg>
     </div>
     <div class="line body">
